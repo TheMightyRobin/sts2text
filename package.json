@@ -1,0 +1,24 @@
+{
+  "name": "sts2text",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Slay the Spire 2 as a terminal-style text game in the browser (TypeScript).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "extract-loc": "node tools/extract-official-loc.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

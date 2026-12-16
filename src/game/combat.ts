@@ -1,0 +1,1282 @@
+/**
+ * Combat engine — a TypeScript port of the Slay the Spire 2 combat rules as reflected in
+ * sts2-sim (CombatEngine / CombatState / CreatureCmd / CardPileCmd / Hook.ModifyDamage).
+ *
+ * Single-player scope. The engine is async (like the C# original) because card effects await
+ * UI decisions (card selection) and hook chains.
+ */
+
+import { Rng } from '../core/rng';
+import type { RunRngSet, PlayerRngSet } from '../core/rng-set';
+import {
+  getCardDef,
+  getMonsterDef,
+  getPowerDef,
+  getRelicDef,
+} from './registry';
+import {
+  VP,
+  isPoweredAttack,
+  isPoweredBlock,
+  type CardDef,
+  type CardKeyword,
+  type CardType,
+  type Fx,
+  type PileType,
+  type PowerDef,
+  type PowerType,
+  type Side,
+  type TargetType,
+} from './types';
+import { t } from '../i18n';
+
+export { VP, isPoweredAttack, isPoweredBlock };
+
+// ---------------------------------------------------------------------------
+// Instances
+// ---------------------------------------------------------------------------
+
+export interface CardInst {
+  uid: number;
+  defId: string;
+  upgraded: boolean;
+  /** Numeric values after upgrade. */
+  vals: Record<string, number>;
+  /** Energy cost after upgrade (before combat modifiers). -1 = X. */
+  cost: number;
+  pile: PileType;
+  /** Set for the master deck copy to link combat copies. */
+  masterUid?: number;
+  /** Temporary modifiers. */
+  freeThisTurn?: boolean;
+  retainThisTurn?: boolean;
+  exhaustOnNextPlay?: boolean;
+  /** Runtime damage rampage counter etc. */
+  runtime?: Record<string, number>;
+}
+
+export interface PowerInst {
+  defId: string;
+  amount: number;
+  owner: Creature;
+  justApplied?: boolean;
+  data?: Record<string, any>;
+}
+
+export interface RelicInst {
+  defId: string;
+  counter: number;
+}
+
+export interface PotionInst {
+  defId: string;
+}
+
+export interface PlayerState {
+  characterId: string;
+  hp: number;
+  maxHp: number;
+  gold: number;
+  deck: CardInst[];
+  relics: RelicInst[];
+  potions: (PotionInst | null)[];
+  maxPotionSlots: number;
+}
+
+export interface CombatUi {
+  /** Ask the player to pick one card from a list (hand or a pile). Return null to cancel/skip. */
+  chooseCard(purpose: string, cards: CardInst[]): Promise<CardInst | null>;
+}
+
+export const NULL_UI: CombatUi = {
+  async chooseCard(_purpose, cards) {
+    return cards[0] ?? null;
+  },
+};
+
+export interface RunLike {
+  rngSet: RunRngSet;
+  playerRng: PlayerRngSet;
+  ascension: number;
+  player: PlayerState;
+  actIndex: number;
+  mapCoord: { col: number; row: number };
+}
+
+let nextUid = 1;
+export function allocUid(): number {
+  return nextUid++;
+}
+
+export function makeCard(defId: string, upgraded = false): CardInst {
+  const def = getCardDef(defId);
+  const vals: Record<string, number> = { ...def.base };
+  if (upgraded && def.upgrade) def.upgrade(vals);
+  const cost = upgraded && def.upgradeCost !== undefined ? def.upgradeCost : def.cost;
+  return {
+    uid: allocUid(),
+    defId,
+    upgraded,
+    vals,
+    cost,
+    pile: 'none',
+    runtime: {},
+  };
+}
+
+export function cloneCardForCombat(src: CardInst): CardInst {
+  return { ...src, uid: allocUid(), pile: 'draw', masterUid: src.uid, runtime: {} };
+}
+
+export class Creature {
+  side: Side;
+  hp: number;
+  maxHp: number;
+  block = 0;
+  powers: PowerInst[] = [];
+  isPlayer: boolean;
+  monster?: MonsterInst;
+  slotName: string | null = null;
+  combatId = 0;
+  /** For unique-name display: key + index. */
+  constructor(side: Side, hp: number, maxHp: number, isPlayer = false) {
+    this.side = side;
+    this.hp = hp;
+    this.maxHp = maxHp;
+    this.isPlayer = isPlayer;
+  }
+  get alive(): boolean {
+    return this.hp > 0;
+  }
+  getPower(id: string): PowerInst | undefined {
+    return this.powers.find((p) => p.defId === id);
+  }
+  powerAmount(id: string): number {
+    return this.getPower(id)?.amount ?? 0;
+  }
+  hasPower(id: string): boolean {
+    return this.powers.some((p) => p.defId === id);
+  }
+  addPower(id: string): PowerInst {
+    let p = this.getPower(id);
+    if (!p) {
+      p = { defId: id, amount: 0, owner: this };
+      this.powers.push(p);
+    }
+    return p;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Monster state machine (ported from MonsterMoves/*)
+// ---------------------------------------------------------------------------
+
+export interface MonsterInst {
+  defId: string;
+  creature: Creature;
+  props: Record<string, any>;
+  machine: MonsterMachine | null;
+  nextMove: MoveState | null;
+  spawnedThisTurn: boolean;
+  rng: Rng;
+  isPerformingMove: boolean;
+}
+
+export abstract class MonsterState {
+  abstract readonly id: string;
+  get shouldAppearInLogs(): boolean {
+    return true;
+  }
+  get canTransitionAway(): boolean {
+    return true;
+  }
+  get isMove(): boolean {
+    return false;
+  }
+  abstract getNextState(c: Combat, m: MonsterInst, rng: Rng): string | null;
+  onEnterState(_c: Combat, _m: MonsterInst): void {}
+  onExitState(_c: Combat, _m: MonsterInst): void {}
+}
+
+export class MoveState extends MonsterState {
+  performedAtLeastOnce = false;
+  followUpId: string | null;
+  constructor(
+    readonly id: string,
+    readonly onPerform: (c: Combat, m: MonsterInst, targets: Creature[]) => Promise<void> | void,
+    readonly intents: IntentSpec[] = [],
+    followUpId: string | null = null,
+    readonly mustPerformOnce = false,
+  ) {
+    super();
+    this.followUpId = followUpId;
+  }
+  override get isMove(): boolean {
+    return true;
+  }
+  override get canTransitionAway(): boolean {
+    return this.mustPerformOnce ? this.performedAtLeastOnce : true;
+  }
+  getNextState(): string | null {
+    return this.followUpId;
+  }
+  override onExitState(): void {
+    this.performedAtLeastOnce = false;
+  }
+  async perform(c: Combat, m: MonsterInst, targets: Creature[]): Promise<void> {
+    this.performedAtLeastOnce = true;
+    await this.onPerform(c, m, targets);
+  }
+}
+
+export type RepeatType = 'CannotRepeat' | 'CanRepeatForever' | 'UseOnlyOnce' | 'CanRepeatXTimes';
+
+export interface IntentSpec {
+  kind: 'attack' | 'attackDebuff' | 'attackDefend' | 'defend' | 'buff' | 'debuff' | 'strongDebuff' | 'status' | 'stun' | 'sleep' | 'heal' | 'escape' | 'summon' | 'unknown' | 'deathBlow';
+  damage?: number;
+  hits?: number;
+  count?: number;
+}
+
+export class RandomBranchState extends MonsterState {
+  branches: { stateId: string; repeatType: RepeatType; maxTimes: number; weight: number; cooldown: number }[] = [];
+  constructor(readonly id: string) {
+    super();
+  }
+  override get shouldAppearInLogs(): boolean {
+    return false;
+  }
+  override get isMove(): boolean {
+    return false;
+  }
+  add(stateId: string, repeatType: RepeatType = 'CannotRepeat', weight = 1, opts: { cooldown?: number; maxTimes?: number } = {}): this {
+    this.branches.push({
+      stateId,
+      repeatType,
+      maxTimes: opts.maxTimes ?? 0,
+      weight,
+      cooldown: opts.cooldown ?? 0,
+    });
+    return this;
+  }
+  getNextState(c: Combat, m: MonsterInst, rng: Rng): string | null {
+    const machine = m.machine!;
+    const weightOf = (b: (typeof this.branches)[number]): number => {
+      let repeatWeight = 1;
+      if (b.repeatType === 'UseOnlyOnce') {
+        if (machine.stateLog.includes(b.stateId)) repeatWeight = 0;
+      } else if (b.repeatType !== 'CanRepeatForever') {
+        const limit = b.repeatType === 'CannotRepeat' ? 1 : b.maxTimes;
+        repeatWeight = machine.stateLog.length < limit ? 1 : 0;
+        let checked = 0;
+        while (machine.stateLog.length >= limit && checked < limit && machine.stateLog.length - checked > 0) {
+          if (machine.stateLog[machine.stateLog.length - 1 - checked] !== b.stateId) {
+            repeatWeight = 1;
+            break;
+          }
+          checked++;
+        }
+      }
+      if (b.cooldown > 0) {
+        const recent = machine.stateLog
+          .filter((id) => machine.states[id]?.isMove)
+          .slice(-b.cooldown);
+        if (recent.includes(b.stateId)) return 0;
+      }
+      return repeatWeight * b.weight;
+    };
+    let total = 0;
+    for (const b of this.branches) total = Math.fround(total + weightOf(b));
+    let r = rng.nextFloat(0, total);
+    for (const b of this.branches) {
+      r = Math.fround(r - weightOf(b));
+      if (r <= 0) return b.stateId;
+    }
+    // float rounding edge: fall back to the last branch with positive weight
+    for (let i = this.branches.length - 1; i >= 0; i--) {
+      if (weightOf(this.branches[i]!) > 0) return this.branches[i]!.stateId;
+    }
+    throw new Error(`No valid state found in RandomBranchState ${this.id}`);
+  }
+}
+
+export class ConditionalBranchState extends MonsterState {
+  branches: { test: (c: Combat, m: MonsterInst) => boolean; stateId: string }[] = [];
+  constructor(readonly id: string) {
+    super();
+  }
+  override get shouldAppearInLogs(): boolean {
+    return false;
+  }
+  override get isMove(): boolean {
+    return false;
+  }
+  add(test: (c: Combat, m: MonsterInst) => boolean, stateId: string): this {
+    this.branches.push({ test, stateId });
+    return this;
+  }
+  getNextState(c: Combat, m: MonsterInst): string | null {
+    for (const b of this.branches) if (b.test(c, m)) return b.stateId;
+    return null;
+  }
+}
+
+export class MonsterMachine {
+  readonly states: Record<string, MonsterState> = {};
+  current: MonsterState;
+  performedFirstMove = false;
+  stateLog: string[] = [];
+  constructor(states: MonsterState[], readonly initialState: MonsterState) {
+    for (const s of states) this.states[s.id] = s;
+    this.current = initialState;
+    if (initialState.shouldAppearInLogs) this.stateLog.push(initialState.id);
+  }
+  rollMove(c: Combat, m: MonsterInst, rng: Rng): MoveState {
+    this.findNextMove(c, m, rng);
+    if (!(this.current instanceof MoveState)) throw new Error(`${this.current.id} is not a valid move state`);
+    return this.current;
+  }
+  private findNextMove(c: Combat, m: MonsterInst, rng: Rng): void {
+    if (!this.current.canTransitionAway || (!this.performedFirstMove && this.current.isMove)) return;
+    let logged: string | null = null;
+    do {
+      const nextId = this.current.getNextState(c, m, rng);
+      if (nextId && !this.states[nextId]) throw new Error('no valid state found: ' + nextId);
+      this.setState(nextId && this.states[nextId] ? this.states[nextId]! : this.initialState, c, m);
+      if (logged === null && this.current.shouldAppearInLogs) logged = this.current.id;
+    } while (!this.current.isMove);
+    if (logged !== null) this.stateLog.push(logged);
+  }
+  private setState(s: MonsterState, c: Combat, m: MonsterInst): void {
+    this.current.onExitState(c, m);
+    this.current = s;
+    this.current.onEnterState(c, m);
+  }
+  onMovePerformed(): void {
+    this.performedFirstMove = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Logging
+// ---------------------------------------------------------------------------
+
+export interface LogEntry {
+  k: string;
+  p?: Record<string, string | number>;
+  tone?: 'info' | 'player' | 'enemy' | 'turn' | 'good' | 'bad' | 'system';
+}
+
+// ---------------------------------------------------------------------------
+// Combat
+// ---------------------------------------------------------------------------
+
+export interface DamageResult {
+  target: Creature;
+  blocked: number;
+  unblocked: number;
+  killed: boolean;
+  wasBlockBroken: boolean;
+}
+
+export interface PlayCtx {
+  c: Combat;
+  card: CardInst;
+  target: Creature | null;
+  /** Energy X captured at play time (for X-cost cards). */
+  xValue: number;
+  def: CardDef;
+}
+
+export interface CostCtx {
+  c: Combat;
+  card: CardInst;
+  cost: number;
+}
+
+export interface PlayCheckCtx {
+  c: Combat;
+  card: CardInst;
+  target: Creature | null;
+}
+
+type Listener =
+  | { kind: 'power'; def: PowerDef; inst: PowerInst; owner: Creature }
+  | { kind: 'relic'; def: any; inst: RelicInst };
+
+export class Combat {
+  readonly run: RunLike;
+  readonly rngs: RunRngSet;
+  readonly player: PlayerState;
+  readonly ui: CombatUi;
+  readonly encounterName: string;
+  readonly roomType: string;
+
+  playerCreature: Creature;
+  enemies: Creature[] = [];
+  hand: CardInst[] = [];
+  drawPile: CardInst[] = [];
+  discardPile: CardInst[] = [];
+  exhaustPile: CardInst[] = [];
+  playPile: CardInst[] = [];
+
+  energy = 0;
+  maxEnergy = 3;
+  turn = 1;
+  playerTurnNumber = 1;
+  side: Side = 'player';
+  phase: 'starting' | 'player' | 'enemy' | 'over' = 'starting';
+  isInProgress = false;
+  won = false;
+  lost = false;
+  log: LogEntry[] = [];
+
+  /** per-turn counters */
+  cardsPlayedThisTurn = 0;
+  attacksPlayedThisTurn = 0;
+  cardsDiscardedThisTurn = 0;
+  cardsExhaustedThisTurn = 0;
+
+  private nextCombatId = 0;
+  private started = false;
+  private snapshotOfDeck: CardInst[] | null = null;
+
+  constructor(run: RunLike, opts: { encounterName: string; roomType: string; ui?: CombatUi }) {
+    this.run = run;
+    this.rngs = run.rngSet;
+    this.player = run.player;
+    this.encounterName = opts.encounterName;
+    this.roomType = opts.roomType;
+    this.ui = opts.ui ?? NULL_UI;
+    const p = this.player;
+    this.playerCreature = new Creature('player', p.hp, p.maxHp, true);
+    this.playerCreature.combatId = this.nextCombatId++;
+    this.maxEnergy = 3;
+  }
+
+  // ----- logging -----
+  addLog(k: string, p?: Record<string, string | number>, tone?: LogEntry['tone']): void {
+    this.log.push({ k, p, tone });
+    if (this.log.length > 300) this.log.splice(0, this.log.length - 300);
+  }
+
+  // ----- listener iteration: player powers, player relics, enemy powers -----
+  listeners(): Listener[] {
+    const out: Listener[] = [];
+    for (const inst of this.playerCreature.powers) out.push({ kind: 'power', def: getPowerDef(inst.defId), inst, owner: this.playerCreature });
+    for (const r of this.player.relics) {
+      const def = getRelicDef(r.defId);
+      if (def) out.push({ kind: 'relic', def, inst: r });
+    }
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      for (const inst of e.powers) out.push({ kind: 'power', def: getPowerDef(inst.defId), inst, owner: e });
+    }
+    return out;
+  }
+
+  hittableEnemies(): Creature[] {
+    return this.enemies.filter((e) => e.alive);
+  }
+
+  creatureName(cr: Creature): string {
+    if (cr.isPlayer) return t('ui.you');
+    return monsterName(cr);
+  }
+
+  // ----- combat setup -----
+  addEnemy(monsterId: string, props: Record<string, any> = {}, slotName: string | null = null): Creature {
+    const def = getMonsterDef(monsterId);
+    const min = def.minHp(this.run.ascension);
+    const max = def.maxHp(this.run.ascension);
+    const asc = this.run.ascension;
+    // Unique HP roll on the Niche stream (Creature.SetUniqueMonsterHpValue).
+    const used = new Set<number>();
+    for (const other of this.enemies) {
+      if (other.monster && other.maxHp >= min && other.maxHp <= max) used.add(other.maxHp);
+    }
+    const range = max - min + 1;
+    const available = range - used.size;
+    const niche = this.rngs.niche;
+    let hp: number;
+    if (available > 0) {
+      const ordinal = niche.nextIntRange(0, available);
+      let candidate = min;
+      let ord = ordinal;
+      let chosen: number | null = null;
+      const sorted = [...used].sort((a, b) => a - b);
+      for (const u of sorted) {
+        const gap = u - candidate;
+        if (ord < gap) {
+          chosen = candidate + ord;
+          break;
+        }
+        ord -= gap;
+        candidate = u + 1;
+      }
+      hp = chosen ?? candidate + ord;
+    } else {
+      hp = niche.nextIntRange(min, max + 1);
+    }
+    void asc;
+    const cr = new Creature('enemy', hp, hp, false);
+    cr.combatId = this.nextCombatId++;
+    cr.slotName = slotName;
+    const coord = this.run.mapCoord;
+    const rng = new Rng(
+      this.rngs.seed + BigInt(coord.col + coord.row + this.run.actIndex + cr.combatId),
+    );
+    const inst: MonsterInst = {
+      defId: monsterId,
+      creature: cr,
+      props: { ...props, ascension: this.run.ascension },
+      machine: null,
+      nextMove: null,
+      spawnedThisTurn: true,
+      rng,
+      isPerformingMove: false,
+    };
+    cr.monster = inst;
+    this.enemies.push(cr);
+    return cr;
+  }
+
+  /** Start combat: shuffle deck into draw pile, set up monsters, run start-of-combat hooks, enter turn 1. */
+  async start(): Promise<void> {
+    if (this.started) return;
+    this.started = true;
+    this.phase = 'starting';
+    this.isInProgress = true;
+    const p = this.player;
+    this.playerCreature.hp = p.hp;
+    this.playerCreature.maxHp = p.maxHp;
+    this.playerCreature.block = 0;
+    this.playerCreature.powers = [];
+    this.drawPile = p.deck.map((c) => cloneCardForCombat(c));
+    for (const c of this.drawPile) c.pile = 'draw';
+    unstableShuffle(this.drawPile, this.rngs.shuffle);
+
+    for (const e of this.enemies) {
+      const def = getMonsterDef(e.monster!.defId);
+      e.powers = [];
+      e.block = 0;
+      e.monster!.machine = def.generateMachine(e.monster!);
+    }
+    this.side = 'player';
+    // Relic combat-start hooks
+    for (const l of this.listeners()) {
+      if (l.kind === 'relic' && l.def.onCombatStart) await l.def.onCombatStart(this, l.inst);
+    }
+    this.addLog('log.combatStart', {}, 'system');
+    await this.startPlayerTurn();
+  }
+
+  private async startPlayerTurn(): Promise<void> {
+    this.side = 'player';
+    this.energy = this.maxEnergy;
+    this.cardsPlayedThisTurn = 0;
+    this.attacksPlayedThisTurn = 0;
+    this.cardsDiscardedThisTurn = 0;
+    this.cardsExhaustedThisTurn = 0;
+    for (const card of [...this.hand, ...this.drawPile, ...this.discardPile]) {
+      card.freeThisTurn = false;
+      card.retainThisTurn = false;
+    }
+    // Enemies roll their next move at the start of the player's turn.
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      this.rollMonsterMove(e);
+    }
+    // Block clearing (skipped on the very first player turn).
+    const isFirstTurn = this.playerTurnNumber === 1;
+    if (!isFirstTurn) {
+      const prevented = this.listeners().some(
+        (l) => l.kind === 'power' && l.def.shouldClearBlock && l.owner === this.playerCreature && l.def.shouldClearBlock(this, l.inst, this.playerCreature),
+      );
+      if (!prevented) this.playerCreature.block = 0;
+    }
+
+    // SetupPlayerTurn: energy reset already done; draw 5 (first turn: innates go on top).
+    let drawCount = 5;
+    if (this.playerTurnNumber === 1) {
+      const innate = this.drawPile.filter((c) => cardHasKeyword(c, 'Innate'));
+      for (const card of innate.reverse()) {
+        const idx = this.drawPile.indexOf(card);
+        if (idx >= 0) {
+          this.drawPile.splice(idx, 1);
+          this.drawPile.unshift(card);
+        }
+      }
+    }
+    await this.drawCards(drawCount, false);
+
+    // AfterPlayerTurnStart
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.afterPlayerTurnStart) await l.def.afterPlayerTurnStart(this, l.inst);
+      if (l.kind === 'relic' && l.def.afterPlayerTurnStart) await l.def.afterPlayerTurnStart(this, l.inst);
+    }
+    // AfterSideTurnStart(player)
+    await this.callHook('afterSideTurnStart', 'player', [this.playerCreature]);
+
+    this.phase = 'player';
+    this.addLog('log.turnStart', { turn: this.turn }, 'turn');
+    this.checkWin();
+  }
+
+  rollMonsterMove(enemy: Creature): void {
+    const m = enemy.monster!;
+    if (!m.machine) return;
+    m.nextMove = m.machine.rollMove(this, m, this.rngs.monsterAi);
+  }
+
+  // ----- turn end -----
+  async endTurn(): Promise<void> {
+    if (this.phase !== 'player' || !this.isInProgress) return;
+    this.phase = 'enemy';
+    // Auto post-play phase: cards that replay themselves from exhaust (HowlFromBeyond etc.) hook here.
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.afterAutoPostPlay) await l.def.afterAutoPostPlay(this, l.inst);
+    }
+    if (this.checkWin()) return;
+
+    // Ethereal cards exhaust; hand flush.
+    for (const card of this.hand.filter((c) => cardHasKeyword(c, 'Ethereal'))) {
+      await this.exhaustCard(card, true);
+    }
+    if (this.checkWin()) return;
+    const toDiscard = this.hand.filter((c) => !cardHasKeyword(c, 'Retain') && !c.retainThisTurn);
+    for (const card of toDiscard) {
+      this.hand.splice(this.hand.indexOf(card), 1);
+      card.pile = 'discard';
+      this.discardPile.push(card);
+    }
+    this.cardsDiscardedThisTurn += toDiscard.length;
+    await this.callHook('afterSideTurnEnd', 'player', [this.playerCreature]);
+    if (this.checkWin()) return;
+
+    // ---- enemy side turn ----
+    this.side = 'enemy';
+    const enemies = this.enemies.filter((e) => e.alive);
+    // Enemy block clears at the start of the enemy turn (unless Barricade-like effect).
+    for (const e of enemies) {
+      const prevented = this.listeners().some(
+        (l) => l.kind === 'power' && l.def.shouldClearBlock && l.owner === e && l.def.shouldClearBlock(this, l.inst, e),
+      );
+      if (!prevented) e.block = 0;
+    }
+    await this.callHook('afterSideTurnStart', 'enemy', enemies);
+    if (this.checkWin()) return;
+
+    for (const enemy of [...this.enemies]) {
+      if (!enemy.alive) continue;
+      const m = enemy.monster!;
+      if (m.spawnedThisTurn) continue;
+      if (!m.nextMove) continue;
+      m.isPerformingMove = true;
+      try {
+        await m.nextMove.perform(this, m, [this.playerCreature]);
+        m.machine?.onMovePerformed();
+      } finally {
+        m.isPerformingMove = false;
+      }
+      if (this.playerCreature.hp <= 0 || !this.isInProgress) break;
+    }
+    if (this.checkWin()) return;
+
+    const aliveEnemies = this.enemies.filter((e) => e.alive);
+    for (const e of aliveEnemies) e.monster!.spawnedThisTurn = false;
+    await this.callHook('afterSideTurnEnd', 'enemy', aliveEnemies);
+    this.checkWin();
+    if (!this.isInProgress) return;
+
+    // back to player
+    this.turn++;
+    this.playerTurnNumber++;
+    await this.startPlayerTurn();
+  }
+
+  checkWin(): boolean {
+    if (!this.isInProgress) return true;
+    if (this.playerCreature.hp <= 0) {
+      this.isInProgress = false;
+      this.lost = true;
+      this.won = false;
+      this.phase = 'over';
+      this.addLog('log.defeat', {}, 'bad');
+      return true;
+    }
+    if (!this.enemies.some((e) => e.alive)) {
+      this.isInProgress = false;
+      this.won = true;
+      this.lost = false;
+      this.phase = 'over';
+      this.addLog('log.victory', {}, 'good');
+      return true;
+    }
+    return false;
+  }
+
+  // ----- playing cards -----
+  canAfford(card: CardInst): boolean {
+    const cost = this.effectiveCost(card);
+    return cost === -1 || this.energy >= cost;
+  }
+
+  effectiveCost(card: CardInst): number {
+    const def = getCardDef(card.defId);
+    let cost = card.cost;
+    if (card.freeThisTurn) return 0;
+    if (def.costFor) cost = def.costFor({ c: this, card, cost });
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.modifyEnergyCost) {
+        const r = l.def.modifyEnergyCost(this, l.inst, card, cost);
+        if (r !== null && r !== undefined) cost = r;
+      } else if (l.kind === 'relic' && l.def.modifyEnergyCost) {
+        const r = l.def.modifyEnergyCost(this, l.inst, card, cost);
+        if (r !== null && r !== undefined) cost = r;
+      }
+    }
+    return cost;
+  }
+
+  canPlayCard(card: CardInst, target: Creature | null): string | null {
+    if (this.phase !== 'player' || !this.isInProgress) return 'reason.notYourTurn';
+    if (card.pile !== 'hand') return 'reason.notInHand';
+    const def = getCardDef(card.defId);
+    if (cardHasKeyword(card, 'Unplayable')) return 'reason.unplayable';
+    if (def.canPlay) {
+      const r = def.canPlay({ c: this, card, target });
+      if (r) return r;
+    }
+    if (!this.canAfford(card)) return 'reason.notEnoughEnergy';
+    if (def.target === 'AnyEnemy') {
+      if (!target || !this.enemies.includes(target) || !target.alive) return 'reason.needsTarget';
+    }
+    return null;
+  }
+
+  /** Play a card from hand. Target must be resolved by the caller for AnyEnemy cards. */
+  async playCard(card: CardInst, target: Creature | null = null): Promise<boolean> {
+    const reason = this.canPlayCard(card, target);
+    if (reason) {
+      this.addLog('log.cannotPlay', { reason: t(reason) }, 'bad');
+      return false;
+    }
+    const def = getCardDef(card.defId);
+    this.hand.splice(this.hand.indexOf(card), 1);
+    card.pile = 'play';
+    this.playPile.push(card);
+
+    const cost = card.cost === -1 ? -1 : Math.max(0, this.effectiveCost(card));
+    let xValue = 0;
+    let spent = 0;
+    if (cost === -1) {
+      xValue = this.energy;
+      spent = this.energy;
+      this.energy = 0;
+    } else {
+      spent = Math.min(cost, this.energy);
+      this.energy -= spent;
+      xValue = spent;
+    }
+    void spent;
+
+    const play = { card, target, player: this.playerCreature, playIndex: 0 };
+    await this.callHook('beforeCardPlayed', play);
+    if (def.play) {
+      await def.play({ c: this, card, target, xValue, def });
+    }
+    if (this.playerCreature.hp > 0) {
+      this.cardsPlayedThisTurn++;
+      if (def.type === 'Attack') this.attacksPlayedThisTurn++;
+      await this.callHook('afterCardPlayed', play);
+    }
+
+    // Result pile
+    if (card.pile === 'play') {
+      this.playPile.splice(this.playPile.indexOf(card), 1);
+      if (def.type === 'Power') {
+        card.pile = 'none';
+      } else if (cardHasKeyword(card, 'Exhaust') || card.exhaustOnNextPlay) {
+        card.exhaustOnNextPlay = false;
+        card.pile = 'exhaust';
+        this.exhaustPile.push(card);
+        await this.onCardExhausted(card, false);
+      } else {
+        card.pile = 'discard';
+        this.discardPile.push(card);
+      }
+    }
+    this.checkWin();
+    return true;
+  }
+
+  // ----- hooks -----
+  async callHook(
+    name: 'afterSideTurnStart' | 'afterSideTurnEnd' | 'beforeCardPlayed' | 'afterCardPlayed',
+    a: any,
+    b?: any,
+  ): Promise<void> {
+    for (const l of this.listeners()) {
+      const fn = (l.def as any)[name];
+      if (!fn) continue;
+      if (l.kind === 'power') await fn.call(l.def, this, l.inst, a, b);
+      else await fn.call(l.def, this, l.inst, a, b);
+    }
+  }
+
+  async onCardExhausted(card: CardInst, causedByEthereal: boolean): Promise<void> {
+    this.cardsExhaustedThisTurn++;
+    this.addLog('log.exhaust', { card: cardDisplayName(card) });
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.afterCardExhausted) await l.def.afterCardExhausted(this, l.inst, card, causedByEthereal);
+      if (l.kind === 'relic' && l.def.afterCardExhausted) await l.def.afterCardExhausted(this, l.inst, card, causedByEthereal);
+    }
+  }
+
+  // ----- damage -----
+  /** Modified damage amount (additive then multiplicative), as Hook.ModifyDamage. */
+  calcDamage(target: Creature, dealer: Creature | null, base: number, props: number, card: CardInst | null): number {
+    let amount = base;
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.modifyDamageAdditive) {
+        amount += l.def.modifyDamageAdditive(this, l.inst, target, amount, props, dealer, card);
+      } else if (l.kind === 'relic' && l.def.modifyDamageAdditive) {
+        amount += l.def.modifyDamageAdditive(this, l.inst, target, amount, props, dealer, card);
+      }
+    }
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.modifyDamageMultiplicative) {
+        amount *= l.def.modifyDamageMultiplicative(this, l.inst, target, amount, props, dealer, card);
+      } else if (l.kind === 'relic' && l.def.modifyDamageMultiplicative) {
+        amount *= l.def.modifyDamageMultiplicative(this, l.inst, target, amount, props, dealer, card);
+      }
+    }
+    return amount;
+  }
+
+  /** Preview shown on cards / intents: calcDamage without randomness. */
+  previewDamage(target: Creature, dealer: Creature | null, base: number, props: number, card: CardInst | null): number {
+    return Math.trunc(this.calcDamage(target, dealer, base, props, card));
+  }
+
+  /**
+   * Damage resolution for one hit on a list of targets (CreatureCmd.Damage).
+   * All targets are processed, then after-damage hooks run, then deaths resolve.
+   */
+  async damage(targets: Creature[], baseAmount: number, props: number, dealer: Creature | null, card: CardInst | null): Promise<DamageResult[]> {
+    if (dealer && !dealer.alive) return [];
+    const results: DamageResult[] = [];
+    const deadOnes: DamageResult[] = [];
+    for (const target of targets) {
+      if (!target.alive) continue;
+      const modified = this.calcDamage(target, dealer, baseAmount, props, card);
+      const blockOwner = target;
+      const canBlock = (props & VP.Unblockable) === 0;
+      const blockBefore = blockOwner.block;
+      const blockedRaw = canBlock ? Math.min(blockBefore, modified) : 0;
+      const blockedInt = Math.trunc(blockedRaw);
+      blockOwner.block = blockBefore - blockedInt;
+      const remaining = Math.max(modified - blockedRaw, 0);
+      const loss = Math.trunc(Math.min(Math.max(remaining, 0), 999999999));
+      const hpBefore = target.hp;
+      target.hp = Math.max(hpBefore - loss, 0);
+      const wasBlockBroken = blockBefore <= blockedRaw && blockedRaw > 0;
+      const res: DamageResult = {
+        target,
+        blocked: blockedInt,
+        unblocked: loss,
+        killed: target.hp <= 0 && hpBefore > 0,
+        wasBlockBroken,
+      };
+      results.push(res);
+      if (loss > 0) {
+        this.addLog(
+          'log.damage',
+          { target: this.creatureName(target), amount: loss, hp: target.hp, maxHp: target.maxHp },
+          target.isPlayer ? 'bad' : 'info',
+        );
+      } else if (blockedInt > 0) {
+        this.addLog('log.blocked', { target: this.creatureName(target), amount: blockedInt }, 'info');
+      }
+    }
+    // After-damage hooks
+    for (const res of results) {
+      if (res.wasBlockBroken) {
+        for (const l of this.listeners()) {
+          if (l.kind === 'power' && l.def.afterBlockBroken) await l.def.afterBlockBroken(this, l.inst, res.target, dealer);
+        }
+      }
+      if (res.killed) {
+        deadOnes.push(res);
+        continue;
+      }
+      for (const l of this.listeners()) {
+        if (l.kind === 'power' && l.def.afterDamageGiven) await l.def.afterDamageGiven(this, l.inst, dealer, res, props, res.target, card);
+      }
+      for (const l of this.listeners()) {
+        if (l.kind === 'power' && l.def.afterDamageReceived) await l.def.afterDamageReceived(this, l.inst, res.target, res, props, dealer, card);
+        else if (l.kind === 'relic' && l.def.afterDamageReceived) await l.def.afterDamageReceived(this, l.inst, res.target, res, props, dealer, card);
+      }
+    }
+    for (const res of deadOnes) await this.resolveDeath(res.target, res, card);
+    return results;
+  }
+
+  private async resolveDeath(target: Creature, res: DamageResult, _card: CardInst | null): Promise<void> {
+    // Death prevention hooks
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.preventDeath && l.owner === target) {
+        if (l.def.preventDeath(this, l.inst)) {
+          res.killed = false;
+          return;
+        }
+      }
+    }
+    if (target.isPlayer) {
+      this.addLog('log.playerDied', {}, 'bad');
+      return;
+    }
+    this.addLog('log.enemyDied', { target: this.creatureName(target) }, 'good');
+    for (const l of [...this.listeners()]) {
+      if (l.kind === 'power' && l.def.afterDeath && l.owner === target) await l.def.afterDeath(this, l.inst, res);
+    }
+    target.powers = [];
+    target.block = 0;
+  }
+
+  // ----- powers -----
+  async applyPower(target: Creature, powerId: string, amount: number, applier: Creature | null, card: CardInst | null = null): Promise<void> {
+    if (!target.alive) return;
+    const def = getPowerDef(powerId);
+    let p = target.getPower(powerId);
+    if (!p) {
+      p = { defId: powerId, amount: 0, owner: target, justApplied: true };
+      target.powers.push(p);
+    }
+    let newAmount = def.stack === 'single' ? (amount > 0 ? 1 : 0) : p.amount + amount;
+    if (!def.allowNegative && newAmount < 0) newAmount = 0;
+    p.amount = newAmount;
+    if (p.amount <= 0 && !def.allowNegative) {
+      target.powers.splice(target.powers.indexOf(p), 1);
+      return;
+    }
+    this.addLog('log.applyPower', {
+      target: this.creatureName(target),
+      power: t(`power.${def.id}`),
+      amount: p.amount,
+    });
+    if (p.justApplied && def.afterApplied) {
+      p.justApplied = false;
+      await def.afterApplied(this, p, applier, card);
+    }
+    void applier;
+    void card;
+  }
+
+  /** PowerCmd.TickDownDuration: reduce by 1, remove at 0. */
+  tickDownDuration(p: PowerInst): void {
+    p.amount -= 1;
+    if (p.amount <= 0) {
+      const owner = p.owner;
+      owner.powers.splice(owner.powers.indexOf(p), 1);
+    }
+  }
+
+  removePower(p: PowerInst): void {
+    const owner = p.owner;
+    const idx = owner.powers.indexOf(p);
+    if (idx >= 0) owner.powers.splice(idx, 1);
+  }
+
+  // ----- block / heal -----
+  async gainBlock(target: Creature, baseAmount: number, props: number, card: CardInst | null): Promise<number> {
+    if (!target.alive) return 0;
+    let amount = baseAmount;
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.modifyBlockAdditive) {
+        amount += l.def.modifyBlockAdditive(this, l.inst, target, amount, props, card);
+      } else if (l.kind === 'relic' && l.def.modifyBlockAdditive) {
+        amount += l.def.modifyBlockAdditive(this, l.inst, target, amount, props, card);
+      }
+    }
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.modifyBlockMultiplicative) {
+        amount *= l.def.modifyBlockMultiplicative(this, l.inst, target, amount, props, card);
+      }
+    }
+    const gained = Math.trunc(amount);
+    if (gained <= 0) {
+      // Still notify? C# calls AfterBlockGained with amount even if <= 0; Juggernaut ignores <= 0.
+      return 0;
+    }
+    target.block = Math.max(0, target.block + gained);
+    this.addLog('log.gainBlock', { target: this.creatureName(target), amount: gained }, 'info');
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.afterBlockGained) await l.def.afterBlockGained(this, l.inst, target, gained, props, card);
+      if (l.kind === 'relic' && l.def.afterBlockGained) await l.def.afterBlockGained(this, l.inst, target, gained, props, card);
+    }
+    return gained;
+  }
+
+  async heal(target: Creature, amount: number): Promise<void> {
+    if (!target.alive) return;
+    const before = target.hp;
+    target.hp = Math.min(target.maxHp, target.hp + Math.trunc(amount));
+    if (target.hp > before) {
+      this.addLog('log.heal', { target: this.creatureName(target), amount: target.hp - before }, 'good');
+    }
+  }
+
+  // ----- card piles -----
+  async drawCards(count: number, fromHandDraw = false): Promise<CardInst[]> {
+    if (!this.isInProgress) return [];
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.shouldDraw) {
+        if (!l.def.shouldDraw(this, l.inst, fromHandDraw)) return [];
+      }
+    }
+    const drawn: CardInst[] = [];
+    for (let i = 0; i < count; i++) {
+      if (this.hand.length >= 10) break;
+      if (!this.isInProgress) break;
+      if (this.drawPile.length === 0 && this.discardPile.length > 0) await this.shuffleDiscardIntoDraw();
+      const card = this.drawPile.shift();
+      if (!card) break;
+      this.hand.push(card);
+      card.pile = 'hand';
+      drawn.push(card);
+      this.addLog('log.draw', { card: cardDisplayName(card) });
+      for (const l of this.listeners()) {
+        if (l.kind === 'power' && l.def.afterCardDrawn) await l.def.afterCardDrawn(this, l.inst, card, fromHandDraw);
+      }
+    }
+    if (drawn.length > 0) this.addLog('log.drewCards', { n: drawn.length }, 'info');
+    return drawn;
+  }
+
+  async shuffleDiscardIntoDraw(): Promise<void> {
+    const combined = [...this.discardPile, ...this.drawPile];
+    for (const card of combined) card.pile = 'draw';
+    // stable sort by uid, then unstable shuffle (CardPileCmd.Shuffle)
+    combined.sort((a, b) => a.uid - b.uid);
+    unstableShuffle(combined, this.rngs.shuffle);
+    this.discardPile = [];
+    this.drawPile = combined;
+    this.addLog('log.shuffle', { n: combined.length }, 'info');
+  }
+
+  /** Draw from discard pile top to hand (e.g. Headbutt puts a card on top of draw pile). */
+  async exhaustCard(card: CardInst, causedByEthereal = false): Promise<void> {
+    if (card.pile === 'none' || card.pile === 'exhaust') return;
+    removeFromPile(this, card);
+    card.pile = 'exhaust';
+    this.exhaustPile.push(card);
+    await this.onCardExhausted(card, causedByEthereal);
+  }
+
+  async discardCard(card: CardInst): Promise<void> {
+    if (card.pile !== 'hand') return;
+    removeFromPile(this, card);
+    card.pile = 'discard';
+    this.discardPile.push(card);
+    this.cardsDiscardedThisTurn++;
+  }
+
+  /** Generate a fresh card into a pile (CardPileCmd.Generate). */
+  generateCard(defId: string, pile: PileType, opts: { upgraded?: boolean } = {}): CardInst {
+    const card = makeCard(defId, opts.upgraded ?? false);
+    card.pile = pile;
+    if (pile === 'hand' && this.hand.length >= 10) {
+      card.pile = 'discard';
+      this.discardPile.push(card);
+    } else if (pile === 'draw') this.drawPile.unshift(card);
+    else if (pile === 'hand') this.hand.push(card);
+    else if (pile === 'discard') this.discardPile.push(card);
+    else if (pile === 'exhaust') this.exhaustPile.push(card);
+    else if (pile === 'play') this.playPile.push(card);
+    return card;
+  }
+
+  /** Sum of Strike-tagged cards across all piles (PerfectedStrike). */
+  countStrikeCards(): number {
+    let n = 0;
+    for (const pile of [this.hand, this.drawPile, this.discardPile, this.exhaustPile, this.playPile]) {
+      for (const c of pile) if (cardHasTag(c, 'Strike')) n++;
+    }
+    return n;
+  }
+
+  addCardToDrawTop(card: CardInst): void {
+    if (card.pile === 'discard') {
+      this.discardPile.splice(this.discardPile.indexOf(card), 1);
+    } else if (card.pile === 'draw') {
+      this.drawPile.splice(this.drawPile.indexOf(card), 1);
+    } else if (card.pile === 'exhaust') {
+      this.exhaustPile.splice(this.exhaustPile.indexOf(card), 1);
+    } else if (card.pile === 'hand') {
+      this.hand.splice(this.hand.indexOf(card), 1);
+    }
+    card.pile = 'draw';
+    this.drawPile.unshift(card);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Card helpers
+// ---------------------------------------------------------------------------
+
+export function cardHasKeyword(card: CardInst, kw: CardKeyword): boolean {
+  const def = getCardDef(card.defId);
+  return def.keywords?.includes(kw) ?? false;
+}
+
+export function cardHasTag(card: CardInst, tag: string): boolean {
+  const def = getCardDef(card.defId);
+  return def.tags?.includes(tag as any) ?? false;
+}
+
+export function removeFromPile(c: Combat, card: CardInst): void {
+  const pile =
+    card.pile === 'hand'
+      ? c.hand
+      : card.pile === 'draw'
+        ? c.drawPile
+        : card.pile === 'discard'
+          ? c.discardPile
+          : card.pile === 'exhaust'
+            ? c.exhaustPile
+            : card.pile === 'play'
+              ? c.playPile
+              : null;
+  if (!pile) return;
+  const i = pile.indexOf(card);
+  if (i >= 0) pile.splice(i, 1);
+}
+
+/** UnstableShuffle (ListExtensions.UnstableShuffle): one NextUnsignedLong on the parent stream + Fisher-Yates on a child. */
+export function unstableShuffle<T>(list: T[], rng: Rng): T[] {
+  const child = new Rng(rng.nextUnsignedLong());
+  let n = list.length;
+  while (n > 1) {
+    n--;
+    const j = child.nextIntRange(0, n + 1);
+    const tmp = list[n]!;
+    list[n] = list[j]!;
+    list[j] = tmp;
+  }
+  return list;
+}
+
+/** Display name used inside log strings (uses i18n card names). */
+export function cardDisplayName(card: CardInst): string {
+  const base = t(`card.${card.defId}`);
+  return card.upgraded ? `${base}+` : base;
+}
+
+export function monsterName(cr: Creature): string {
+  const defId = cr.monster?.defId;
+  return defId ? t(`monster.${defId}`) : '???';
+}
+
+// ---------------------------------------------------------------------------
+// Commands (thin wrappers mirroring sts2-sim Commands/*)
+// ---------------------------------------------------------------------------
+
+export interface AttackOpts {
+  damage: number;
+  attacker: Creature;
+  card: CardInst | null;
+  target?: Creature | null;
+  /** All opponents of attacker. */
+  all?: boolean;
+  /** Random opponents (CombatTargets stream); hits may repeat on the same target. */
+  random?: boolean;
+  hits?: number;
+  props?: number;
+  /** X-cost hit count computed by caller. */
+  alreadyModified?: boolean;
+}
+
+export const Cmd = {
+  /** DamageCmd.Attack(...).FromCard(...).Targeting(...).Execute() */
+  async attack(c: Combat, opts: AttackOpts): Promise<DamageResult[][]> {
+    const props = opts.props ?? VP.Move;
+    const hits = opts.hits ?? 1;
+    const out: DamageResult[][] = [];
+    const attacker = opts.attacker;
+    if (!attacker.alive) return out;
+    for (let h = 0; h < hits; h++) {
+      if (!attacker.alive) break;
+      if (opts.random) {
+        const possible = (attacker.side === 'player' ? c.enemies : [c.playerCreature]).filter((e) => e.alive);
+        if (possible.length === 0) break;
+        const tgt = c.rngs.combatTargets.nextItem(possible)!;
+        out.push(await c.damage([tgt], opts.damage, props, attacker, opts.card));
+      } else if (opts.all) {
+        const possible = attacker.side === 'player' ? c.hittableEnemies() : [c.playerCreature].filter((e) => e.alive);
+        if (possible.length === 0) break;
+        out.push(await c.damage(possible, opts.damage, props, attacker, opts.card));
+      } else if (opts.target) {
+        if (!opts.target.alive) break;
+        out.push(await c.damage([opts.target], opts.damage, props, attacker, opts.card));
+      } else {
+        break;
+      }
+      if (c.isInProgress === false) break;
+    }
+    return out;
+  },
+
+  async damage(c: Combat, targets: Creature[], amount: number, props: number, dealer: Creature | null, card: CardInst | null): Promise<DamageResult[]> {
+    return c.damage(targets, amount, props, dealer, card);
+  },
+
+  async gainBlock(c: Combat, target: Creature, amount: number, props: number, card: CardInst | null): Promise<number> {
+    return c.gainBlock(target, amount, props, card);
+  },
+
+  async applyPower(c: Combat, target: Creature, powerId: string, amount: number, applier: Creature | null, card: CardInst | null = null): Promise<void> {
+    return c.applyPower(target, powerId, amount, applier, card);
+  },
+
+  async draw(c: Combat, count: number): Promise<CardInst[]> {
+    return c.drawCards(count, false);
+  },
+
+  async gainEnergy(c: Combat, n: number): Promise<void> {
+    c.energy += n;
+    c.addLog('log.gainEnergy', { n }, 'good');
+  },
+
+  async heal(c: Combat, target: Creature, amount: number): Promise<void> {
+    return c.heal(target, amount);
+  },
+
+  async gainMaxHp(c: Combat, target: Creature, amount: number): Promise<void> {
+    target.maxHp += amount;
+    target.hp += amount;
+    if (target.isPlayer) {
+      c.player.maxHp += amount;
+      c.player.hp = Math.min(c.player.maxHp, c.player.hp + amount);
+    }
+    c.addLog('log.gainMaxHp', { target: c.creatureName(target), amount }, 'good');
+  },
+
+  async exhaust(c: Combat, card: CardInst, causedByEthereal = false): Promise<void> {
+    return c.exhaustCard(card, causedByEthereal);
+  },
+
+  /** Self-damage / HP loss bypassing block (CreatureCmd.Damage with Unblockable|Unpowered|Move). */
+  async loseHp(c: Combat, target: Creature, amount: number, card: CardInst | null = null): Promise<void> {
+    await c.damage([target], amount, VP.Unblockable | VP.Unpowered | VP.Move, card ? c.playerCreature : null, card);
+  },
+
+  /** Player hand card selection; returns null if cancelled. */
+  async selectFromHand(c: Combat, purpose: string, cards: CardInst[]): Promise<CardInst | null> {
+    if (cards.length === 0) return null;
+    return c.ui.chooseCard(purpose, cards);
+  },
+};
+
+export type { CardDef, Fx, TargetType, PowerDef, PowerType, CardType };
