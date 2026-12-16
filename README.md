@@ -28,10 +28,10 @@ npm run extract-loc   # 从本机正版游戏重新抽取官方本地化文本�
 | 场景 | 命令 |
 | --- | --- |
 | 标题 / 设置 | 回车开始 · `asc 0-10` · `seed <文本>` · `char ironclad` · `start` |
-| 先古之民（涅奥） | `1-3`（或 `choose N`）选择一条祝福（2 个正向 + 1 个诅咒选项） |
+| 先古之民（涅奥 / 欧洛巴斯 / 佩尔 / 特兹卡塔拉 / 诺奴佩普 / 坦克斯 / 瓦库 / 达弗） | `1-3`（或 `choose N`）选择一项祝福（每幕起点触发，非涅奥会先治疗缺失生命） |
 | 地图 | 输入房间编号进入 |
 | 战斗 | `1-9` 打出手牌 · `3 2` 用第 3 张牌攻击第 2 个敌人 · `end`/`e` 结束回合 · `use N` 喝药水（`use N M` 指定敌人）· `z` `x` `c` 查看抽/弃/消耗堆 · `d` 牌组 · `r` 遗物 |
-| 奖励 / 休息 / 商店 | `1-3` 选牌 · `skip` · `potion` 领取药水奖励（槽满时选一瓶替换，`potion N` 直接替换第 N 瓶）· `rest` / `smith` · `buy N` / `remove` · `next` |
+| 奖励 / 休息 / 商店 | `1-3` 选牌 · `skip` · `potion` 领取药水奖励（槽满时选一瓶替换，`potion N` 直接替换第 N 瓶）· `reroll`（Driftwood）· `sacrifice`（Pael's Wing）· `rest` / `smith` / `hatch` / `cook` / `kindle` / `clone`（或选项编号）· `buy N` / `remove` · `next` |
 | 任意房间 | `discard N`（或 `drop N`）丢弃第 N 瓶药水 |
 | 任意时刻 | `?` 帮助 · `lang <代码>` 切换语言 · `new` 重开 · `Esc` 关闭面板/取消选择 |
 
@@ -78,10 +78,11 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   格挡/治疗/抽牌/洗牌（`unstableShuffle` 子 Rng Fisher–Yates）/消耗/弃牌、回合流程、能力与遗物钩子、
   怪物状态机（`MoveState` / `RandomBranchState`（四种重复规则 + 冷却）/ `ConditionalBranchState`）。
 - **内容**：铁甲战士完整单机卡池 85 张（官方 v0.111.1 文本 + sts2-sim 数值，注册表另含 5 张多人牌、Giant Rock 衍生物、
-  Slimed、Ascender's Bane、Greed、Injury、Neow's Fury，共 96 张；含 Expect a Fight 的 v0.111.1 力量格挡版本、
-  Rampage/Thrash 战斗内成长、Primal Force 变形、Corruption/Aggression/Infernal Blade/Stoke 等全部新能力与
-  回合内计数钩子）；状态牌 Dazed / Wound / Infection / Beckon（均按原版结算：Ethereal、不可打出、回合末在手扣血）。
-  33 个遗物定义（5 个基础遗物 + 涅奥遗物 28 个，其中 24 个完整实现、4 个仅注册文本）、5 种药水；
+  Slimed、Ascender's Bane、Greed、Injury、Neow's Fury 等先古牌/诅咒/状态牌与先古卡牌，共 113 张；含 Expect a Fight 的
+  v0.111.1 力量格挡版本、Rampage/Thrash 战斗内成长、Primal Force 变形、Corruption/Aggression/Infernal Blade/Stoke 等
+  全部新能力与回合内计数钩子）；状态牌 Dazed / Wound / Infection / Beckon / Soot（均按原版结算：Ethereal、不可打出、
+  回合末在手扣血）。
+  110 个遗物定义（5 个基础遗物 + 涅奥遗物 28 个 + 先古之民遗物 74 个，另有占位/无效果遗物）、5 种药水；
   多幕 15 层分支地图、奖励/休息/商店/宝箱房间。
 - **开局先古之民「涅奥」**：按 `Neow.GenerateInitialOptions`（`Rng(runSeed + playerSlot + hash("Neow"))`）生成 3 选 1
   （1 个诅咒遗物 + 2 个正向遗物，含条件互斥/过滤与 `UnstableShuffle`）。遗物一次性效果（金币/最大生命/随从遗物/
@@ -89,6 +90,21 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   全选项附魔 Glam、Winged Boots 3 次无视路线跳房间等）与被动钩子（涅奥之怒、Booming Conch 抽牌、Stone Humidifier
   休息加血、Silver Crucible 前 3 次卡牌奖励升级且首个宝箱为空等）均已接入；事件面板与选项在 16 语言下显示官方
   遗物名与说明。Glam 附魔牌在每场战斗中首次打出会额外结算一次。
+- **各幕起点的先古之民事件**：第一幕固定为涅奥；进入 Hive（第二幕）时从 Orobas / Pael / Tezcatara 中抽取，进入 Glory
+  （第三幕）时从 Nonupeipe / Tanx / Vakuu 中抽取；共享先古之民 Darv 在开局按参考的 `SharedAncientPool` 规则分配到某一幕。
+  非涅奥的先古之民在事件开始时按 `AncientEventModel.CalculateVars` 治疗缺失生命（A2 旅人为 80%）。选项池按参考逐条移植：
+  Orobas 的三池（Electric Shrymp / Glass Eye / Prismatic Gem / Sea Glass、Alchemical Coffer / Driftwood / Radiant Pearl /
+  Sand Castle、Touch of Orobas / Archaic Tooth 或锁定项）、Pael 的 Goopy/可移除牌数量门槛与宠物否决、Tezcatara 的
+  Basic Strike 门槛、Nonupeipe / Tanx 的打乱三选、Vakuu 的三组各一、Darv 的按幕过滤 + Dusty Tome 替换。新增 74 个遗物
+  （含一次性选牌/附魔/删牌/变化/升级、Driftwood 重选奖励、Pael's Wing 献祭奖励、Golden Compass 特殊地图、Toy Box 蜡制遗物、
+  Lord's Parasol 清空商店、Runic Pyramid 保留手牌、Velvet Choker 每回合 6 张上限、Snecko Eye 混乱等）、17 张先古卡牌
+  （Relax / Luminesce / Brightest Flame / Apotheosis / Maul / Whistle / Wish / Apparition / Suppress / Protector /
+  Meteor Shower / Quadcast / Divine Shot 与 Enthralled / Folly / Curse of the Bell / Soot）、附魔系统（Imbued / Goopy /
+  Swift / Instinct / Tezcatara's Ember / Clone / Glam）与 4 个能力（Draw Cards Next Turn / Energy Next Turn / Blur /
+  Confused），并接入休息处 Cook / Kindle / Clone 选项。
+  - 已知近似：Prismatic Gem / Sea Glass 的其他角色卡池暂退化为铁甲战士；Osty / 充能球 / 箭矢系统未移植
+    （Protector / Quadcast / Divine Shot 为占位）；Pael's Legion 不召唤宠物；Whispering Earring 首回合自动出牌为简化循环；
+    Calling Bell 用随机遗物 ×3 近似；Golden Compass 特殊路径上的 `?` 节点仍使用当前幕事件池。
 - **第一幕「Overgrowth」完整遭遇表**（逐条移植 sts2-sim `Overgrowth.cs` 与对应怪物/能力）：
   4 个弱遭遇（Fuzzy Wurm Crawler、Shrinker Beetle、Lone Nibbit、Slimes）、10 个普通遭遇（Cubex Construct、
   Flyconid、Fogmog、Inklets、Mawler、Nibbits、Ruby Raiders ×5、Shrinker Beetle + Fuzzy Wurm Crawler、Slimes、
@@ -152,10 +168,9 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
     药水直接塞入空药水栏；Luminous Choir 的锁定项仅作为不可选项展示。
 - **幕间推进**：击败非最终幕 Boss 后开启 Boss 奖励房，离开奖励房时进入下一幕（`RunState.AdvanceToNextAct`）：
   保留生命/最大生命/金币/牌组/遗物/药水，清空当前节点、已见事件、`UnknownMapPoint` 概率、弱遭遇计数与 Boss 抽取，
-  按新幕生成地图、事件池与遭遇池，并回到地图界面。A10 终幕仍保持双 Boss：第一个 Boss 奖励后不换幕，第二个 Boss 节点
-  紧随其后；击败最终幕 Boss 才结算整局胜利。地图标题与界面提示改为按当前幕显示官方幕名（密林/暗港/巢穴/荣耀，
-  16 语言取自 `OVERGROWTH/UNDERDOCKS/HIVE/GLORY.title`）。已知暂缺：新幕起点的其他先古之民事件（Orobas / Pael /
-  Tezcatara / Darv / Nonupeipe / Tanx / Vakuu）尚未移植，进入下一幕时直接到地图而暂不触发先古之民。
+  按新幕生成地图、事件池与遭遇池，并触发该幕的先古之民事件，选完祝福后回到地图。A10 终幕仍保持双 Boss：第一个 Boss
+  奖励后不换幕，第二个 Boss 节点紧随其后；击败最终幕 Boss 才结算整局胜利。地图标题与界面提示改为按当前幕显示官方幕名
+  （密林/暗港/巢穴/荣耀，16 语言取自 `OVERGROWTH/UNDERDOCKS/HIVE/GLORY.title`）。
 - **升阶（A1-A7 已覆盖的部分）**：A1 精英节点更多；A2 初始生命为 80%；A3 战斗金币 ×0.75；A4 药水栏 -1；
   A5 初始牌组加入「进阶之灾」（Eternal/Unplayable/Ethereal，不可移除/变化）；A6 商店删牌 100 金；
   A7 卡牌奖励稀有度概率调整。怪物血量/伤害的 A8/A9 数值已随怪物定义接入（`ToughEnemies`/`DeadlyEnemies`）。
@@ -174,8 +189,9 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
 - **尚未完成 / 路线图**：
   - 其余幕的事件池（Underdocks 12 / Hive 10 / Glory 9）与 19 个共享事件；在它们接入前，非 Overgrowth 幕的 `?`
     事件房临时借用 Overgrowth 事件池；
-  - 每幕起点的其他先古之民事件（Hive：Orobas / Pael / Tezcatara；Glory：Nonupeipe / Tanx / Vakuu；共享：Darv）
-    及其遗物池尚未移植；当前击败 Boss 进入下一幕时直接到地图，不触发先古之民；
+  - 先古之民相关近似：Prismatic Gem / Sea Glass 的其他角色卡池、Osty / 充能球 / 箭矢系统（Protector / Quadcast /
+    Divine Shot 占位）、Pael's Legion 宠物、Whispering Earring 自动出牌、Calling Bell 三档遗物奖励、
+    Golden Compass 特殊路径的 `?` 节点事件限制；
   - 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）及其卡池、初始牌组/遗物；
   - 依赖上述内容的涅奥遗物：Kaleidoscope（其他角色卡池）、Lead Paperweight（无色卡池）；Massive Scroll 为
     多人专属（单人永不出现在涅奥选项）；Lava Rock 的 Boss 额外遗物已接入 Boss 奖励；
@@ -195,7 +211,7 @@ src/tui/         screen.ts app.ts render.ts         —— 字符屏幕、状态
 src/main.ts      xterm 接入
 tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts ui.test.ts neow.test.ts
                  ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts act3.test.ts act4.test.ts
-                 events.test.ts acts.test.ts
+                 events.test.ts acts.test.ts ancients.test.ts
 tools/           extract-official-loc.mjs             —— 从本机游戏 .pck 抽取官方本地化
 ```
 

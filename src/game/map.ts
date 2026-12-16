@@ -998,3 +998,44 @@ export function chooseRunActs(runSeed: bigint): ActId[] {
   rng.nextItem(['glory'] as const);
   return [first, 'hive', 'glory'];
 }
+
+/**
+ * GoldenPathActMap (Golden Compass): a fixed single-column path.
+ * Room rows: Monster, Unknown, Monster, RestSite, Monster, RestSite, Unknown, Treasure,
+ * Unknown, Treasure, Unknown, Shop, Elite, RestSite, Elite, RestSite; then the Boss.
+ * Output rows are shifted down by one (the starting Ancient node is pre-map).
+ */
+export function buildGoldenPathMap(): MapData {
+  const types: ActMapNodeType[] = [
+    'monster', 'unknown', 'monster', 'rest', 'monster', 'rest', 'unknown', 'treasure',
+    'unknown', 'treasure', 'unknown', 'shop', 'elite', 'rest', 'elite', 'rest',
+  ];
+  const col = 3;
+  const nodes: MapNode[] = [];
+  for (let i = 0; i < types.length; i++) {
+    nodes.push({
+      id: i,
+      col,
+      row: i,
+      type: types[i]!,
+      children: [],
+      parents: [],
+      visited: false,
+    });
+  }
+  const bossRow = types.length;
+  const bossId = nodes.length;
+  nodes.push({ id: bossId, col, row: bossRow, type: 'boss', children: [], parents: [], visited: false });
+  for (let i = 0; i < nodes.length - 1; i++) {
+    nodes[i]!.children.push(i + 1);
+    nodes[i + 1]!.parents.push(i);
+  }
+  const rows: number[][] = nodes.map((n) => [n.id]);
+  return {
+    nodes,
+    rows,
+    bossId,
+    height: bossRow,
+    width: 7,
+  };
+}

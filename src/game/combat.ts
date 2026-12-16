@@ -62,8 +62,12 @@ export interface CardInst {
   costOverrideCombat?: number;
   /** Enchantment (e.g. 'glam' from Silken Tress). */
   enchant?: string;
+  /** Enchantment magnitude (Goopy / Swift / Clone ...). */
+  enchantMag?: number;
   /** Enchantment exhausted for this combat instance (Glam). */
   enchantDisabled?: boolean;
+  /** Extra keywords granted to this combat copy (Music Box Ethereal, Choices Paradox Retain ...). */
+  extraKeywords?: CardKeyword[];
 }
 
 export interface PowerInst {
@@ -140,7 +144,15 @@ export function makeCard(defId: string, upgraded = false): CardInst {
 }
 
 export function cloneCardForCombat(src: CardInst): CardInst {
-  return { ...src, uid: allocUid(), pile: 'draw', masterUid: src.uid, runtime: {}, enchantDisabled: false };
+  return {
+    ...src,
+    uid: allocUid(),
+    pile: 'draw',
+    masterUid: src.uid,
+    runtime: {},
+    enchantDisabled: false,
+    extraKeywords: src.extraKeywords ? [...src.extraKeywords] : undefined,
+  };
 }
 
 export class Creature {
@@ -197,6 +209,8 @@ export interface MonsterInst {
   spawnedThisTurn: boolean;
   rng: Rng;
   isPerformingMove: boolean;
+  /** Generic stun (Whistle): skips this many enemy turns (CreatureCmd.Stun). */
+  stunnedTurns?: number;
 }
 
 export abstract class MonsterState {
@@ -450,6 +464,8 @@ export class Combat {
 
   /** per-turn counters */
   cardsPlayedThisTurn = 0;
+  /** Cards played manually this turn (auto-plays excluded; Pael's Eye / Brilliant Scarf). */
+  manualCardsPlayedThisTurn = 0;
   attacksPlayedThisTurn = 0;
   cardsDiscardedThisTurn = 0;
   cardsExhaustedThisTurn = 0;
@@ -575,6 +591,11 @@ export class Combat {
     m.nextMove = null;
     m.spawnedThisTurn = true;
     if (def.afterAddedToRoom) await def.afterAddedToRoom(this, m);
+    for (const l of this.listeners()) {
+      if (l.kind === 'relic' && l.def.afterCreatureAddedToCombat) {
+        await l.def.afterCreatureAddedToCombat(this, l.inst, cr);
+      }
+    }
     this.addLog('log.enemySummon', { target: this.creatureName(cr) });
     return cr;
   }
@@ -604,6 +625,11 @@ export class Combat {
     this.drawPile = p.deck.map((c) => cloneCardForCombat(c));
     for (const c of this.drawPile) c.pile = 'draw';
     unstableShuffle(this.drawPile, this.rngs.shuffle);
+    // Imbued enchantment (Electric Shrymp): start at the bottom of the draw pile.
+    const imbued = this.drawPile.filter((c) => c.enchant === 'imbued');
+    if (imbued.length > 0) {
+      this.drawPile = [...this.drawPile.filter((c) => c.enchant !== 'imbued'), ...imbued];
+    }
 
     for (const e of this.enemies) {
       const def = getMonsterDef(e.monster!.defId);
@@ -614,6 +640,13 @@ export class Combat {
     for (const e of [...this.enemies]) {
       const def = getMonsterDef(e.monster!.defId);
       if (def.afterAddedToRoom) await def.afterAddedToRoom(this, e.monster!);
+    }
+    for (const e of [...this.enemies]) {
+      for (const l of this.listeners()) {
+        if (l.kind === 'relic' && l.def.afterCreatureAddedToCombat) {
+          await l.def.afterCreatureAddedToCombat(this, l.inst, e);
+        }
+      }
     }
     this.side = 'player';
     // Relic combat-start hooks
@@ -629,9 +662,11 @@ export class Combat {
     let bonusEnergy = 0;
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.modifyMaxEnergy) bonusEnergy += l.def.modifyMaxEnergy(this, l.inst);
+      if (l.kind === 'relic' && l.def.modifyMaxEnergy) bonusEnergy += l.def.modifyMaxEnergy(this, l.inst);
     }
     this.energy = Math.max(0, this.maxEnergy + bonusEnergy);
     this.cardsPlayedThisTurn = 0;
+    this.manualCardsPlayedThisTurn = 0;
     this.attacksPlayedThisTurn = 0;
     this.cardsDiscardedThisTurn = 0;
     this.cardsExhaustedThisTurn = 0;
@@ -640,6 +675,11 @@ export class Combat {
       card.freeThisTurn = false;
       card.retainThisTurn = false;
       card.costModThisTurn = 0;
+    }
+    // AfterEnergyReset (EnergyNextTurnPower / Pael's Tears).
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.afterEnergyReset) await l.def.afterEnergyReset(this, l.inst);
+      if (l.kind === 'relic' && l.def.afterEnergyReset) await l.def.afterEnergyReset(this, l.inst);
     }
     // Enemies roll their next move at the start of the player's turn.
     for (const e of this.enemies) {
@@ -669,6 +709,7 @@ export class Combat {
       if (l.kind === 'power' && l.def.modifyHandDraw) drawCount = l.def.modifyHandDraw(this, l.inst, drawCount);
       if (l.kind === 'relic' && l.def.modifyHandDraw) drawCount = l.def.modifyHandDraw(this, l.inst, drawCount);
     }
+    const handDrawModified = drawCount !== 5;
     if (this.playerTurnNumber === 1) {
       const innate = this.drawPile.filter((c) => cardHasKeyword(c, 'Innate'));
       for (const card of innate.reverse()) {
@@ -680,7 +721,22 @@ export class Combat {
       }
     }
     await this.drawCards(drawCount, false);
+    if (handDrawModified) {
+      for (const l of this.listeners()) {
+        if (l.kind === 'power' && l.def.afterHandDraw) await l.def.afterHandDraw(this, l.inst);
+        if (l.kind === 'relic' && l.def.afterHandDraw) await l.def.afterHandDraw(this, l.inst);
+      }
+    }
 
+    // Imbued enchantment: auto-play the enchanted Skill on turn 1.
+    if (this.playerTurnNumber === 1) {
+      for (const card of [...this.hand]) {
+        if (card.enchant !== 'imbued' || card.enchantDisabled) continue;
+        card.enchantDisabled = true;
+        await this.autoPlayCard(card);
+        if (!this.isInProgress) return;
+      }
+    }
     // AfterPlayerTurnStart
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.afterPlayerTurnStart) await l.def.afterPlayerTurnStart(this, l.inst);
@@ -703,6 +759,24 @@ export class Combat {
   // ----- turn end -----
   async endTurn(): Promise<void> {
     if (this.phase !== 'player' || !this.isInProgress) return;
+    // Pael's Eye (ShouldTakeExtraTurnEarly): end of turn arrives with no cards played; exhaust the
+    // hand and immediately take another player turn without the enemy acting.
+    const extraEarly = this.listeners().some(
+      (l) => l.kind === 'relic' && l.def.shouldTakeExtraTurnEarly && l.def.shouldTakeExtraTurnEarly(this, l.inst),
+    );
+    if (extraEarly) {
+      for (const card of [...this.hand]) await this.exhaustCard(card, false);
+      for (const l of this.listeners()) {
+        if (l.kind === 'relic' && l.def.afterTakingExtraTurn) l.def.afterTakingExtraTurn(this, l.inst);
+      }
+      this.addLog('log.turnStart', { turn: this.turn + 1 }, 'turn');
+      this.turn++;
+      this.playerTurnNumber++;
+      if (this.playerCreature.hp <= 0) return;
+      await this.startPlayerTurn();
+      return;
+    }
+    await this.callHook('beforeSideTurnEnd', 'player', [this.playerCreature]);
     this.phase = 'enemy';
     // Auto post-play phase: cards that replay themselves from exhaust (Howl from Beyond etc.) hook here.
     for (const l of this.listeners()) {
@@ -729,7 +803,10 @@ export class Combat {
       if (def.onTurnEndInHand && card.pile === 'hand') await def.onTurnEndInHand(this, card);
     }
     if (this.checkWin()) return;
-    const toDiscard = this.hand.filter((c) => !cardHasKeyword(c, 'Retain') && !c.retainThisTurn);
+    const flushAllowed = !this.listeners().some(
+      (l) => l.kind === 'relic' && l.def.shouldFlush && !l.def.shouldFlush(this, l.inst),
+    );
+    const toDiscard = flushAllowed ? this.hand.filter((c) => !cardHasKeyword(c, 'Retain') && !c.retainThisTurn) : [];
     for (const card of toDiscard) {
       this.hand.splice(this.hand.indexOf(card), 1);
       card.pile = 'discard';
@@ -767,6 +844,10 @@ export class Combat {
         if (!(enemy.reviving && enemy.monster?.defId === 'test_subject')) continue;
       }
       const m = enemy.monster!;
+      if ((m.stunnedTurns ?? 0) > 0) {
+        m.stunnedTurns = (m.stunnedTurns ?? 1) - 1;
+        continue;
+      }
       if (m.spawnedThisTurn) continue;
       if (!m.nextMove) continue;
       m.isPerformingMove = true;
@@ -840,6 +921,8 @@ export class Combat {
   effectiveCost(card: CardInst): number {
     const def = getCardDef(card.defId);
     let cost = card.costOverrideCombat ?? card.cost;
+    // Tezcatara's Ember: the enchanted card costs 0.
+    if (card.enchant === 'tezcat_ember' && card.cost !== -1) cost = 0;
     if (card.freeThisTurn) return 0;
     if (card.costModThisTurn) cost = Math.max(0, cost + card.costModThisTurn);
     if (card.costModCombat) cost = Math.max(0, cost + card.costModCombat);
@@ -861,11 +944,17 @@ export class Combat {
     if (card.pile !== 'hand') return 'reason.notInHand';
     const def = getCardDef(card.defId);
     if (cardHasKeyword(card, 'Unplayable')) return 'reason.unplayable';
+    // Enthralled: while it sits in hand, every other card must wait until it is played.
+    if (card.defId !== 'enthralled' && this.hand.some((h) => h.defId === 'enthralled')) return 'reason.enthralled';
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.owner === this.playerCreature && l.def.canPlay) {
         const ok = l.def.canPlay(this, l.inst, card);
         if (ok) return ok;
       }
+    }
+    // Velvet Choker: at most 6 cards may be started each turn.
+    if (this.cardsPlayedThisTurn >= 6 && this.player.relics.some((r) => r.defId === 'velvet_choker')) {
+      return 'reason.velvetChoker';
     }
     if (def.canPlay) {
       const r = def.canPlay({ c: this, card, target });
@@ -910,11 +999,16 @@ export class Combat {
       await Cmd.gainEnergy(this, 1);
     }
 
-    const play = { card, target, player: this.playerCreature, playIndex: 0 };
+    const play = { card, target, player: this.playerCreature, playIndex: 0, isAutoPlay: false };
+    this.manualCardsPlayedThisTurn++;
     await this.callHook('beforeCardPlayed', play);
     let extraPlays = 0;
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.modifyCardPlayCount) extraPlays += l.def.modifyCardPlayCount(this, l.inst, card);
+      if (l.kind === 'relic' && l.def.modifyCardPlayCount) extraPlays += l.def.modifyCardPlayCount(this, l.inst, card);
+    }
+    for (const l of this.listeners()) {
+      if (l.kind === 'relic' && l.def.afterModifyingCardPlayCount) l.def.afterModifyingCardPlayCount(this, l.inst, card);
     }
     // Glam enchantment (Silken Tress): played one extra time, then disabled.
     if (card.enchant === 'glam' && !card.enchantDisabled) extraPlays += 1;
@@ -923,6 +1017,15 @@ export class Combat {
         if (rep > 0 && this.checkWin()) break;
         await def.play({ c: this, card, target, xValue, def });
         if (this.playerCreature.hp <= 0 || !this.isInProgress) break;
+      }
+    }
+    // Enchantment OnPlay (after the card effect, before AfterCardPlayed hooks).
+    if (this.playerCreature.hp > 0 && this.isInProgress) {
+      if (card.enchant === 'swift' && !card.enchantDisabled) {
+        card.enchantDisabled = true;
+        await this.drawCards(card.enchantMag ?? 1, false);
+      } else if (card.enchant === 'goopy') {
+        card.enchantMag = (card.enchantMag ?? 1) + 1;
       }
     }
     if (this.playerCreature.hp > 0) {
@@ -939,7 +1042,7 @@ export class Combat {
       let dest: PileType =
         def.type === 'Power'
           ? 'none'
-          : cardHasKeyword(card, 'Exhaust') || card.exhaustOnNextPlay
+          : cardHasKeyword(card, 'Exhaust') || card.exhaustOnNextPlay || card.enchant === 'goopy'
             ? 'exhaust'
             : 'discard';
       for (const l of this.listeners()) {
@@ -973,7 +1076,7 @@ export class Combat {
 
   // ----- hooks -----
   async callHook(
-    name: 'afterSideTurnStart' | 'afterSideTurnEnd' | 'beforeCardPlayed' | 'afterCardPlayed',
+    name: 'afterSideTurnStart' | 'afterSideTurnEnd' | 'beforeSideTurnEnd' | 'beforeCardPlayed' | 'afterCardPlayed',
     a: any,
     b?: any,
   ): Promise<void> {
@@ -1024,6 +1127,53 @@ export class Combat {
     return makeCard(def.id, upgraded);
   }
 
+  /** Copy an existing combat card into a pile (Music Box), optionally granting extra keywords. */
+  generateCardCopy(src: CardInst, pile: PileType, extraKeywords: CardKeyword[] = []): CardInst {
+    const copy: CardInst = {
+      ...src,
+      uid: allocUid(),
+      masterUid: undefined,
+      pile,
+      runtime: { ...(src.runtime ?? {}) },
+      enchantDisabled: false,
+      extraKeywords: [...(src.extraKeywords ?? []), ...extraKeywords],
+      freeThisTurn: false,
+      retainThisTurn: false,
+      costModThisTurn: 0,
+      exhaustOnNextPlay: false,
+    };
+    if (pile === 'hand' && this.hand.length >= 10) {
+      copy.pile = 'discard';
+      this.discardPile.push(copy);
+    } else if (pile === 'draw') {
+      this.drawPile.unshift(copy);
+    } else if (pile === 'hand') this.hand.push(copy);
+    else if (pile === 'discard') this.discardPile.push(copy);
+    else if (pile === 'exhaust') this.exhaustPile.push(copy);
+    else if (pile === 'play') this.playPile.push(copy);
+    return copy;
+  }
+
+  /** Lose max HP (Brightest Flame). Mirrors CreatureCmd.LoseMaxHp. */
+  async loseMaxHp(target: Creature, amount: number, card: CardInst | null = null): Promise<void> {
+    const newMax = Math.max(1, target.maxHp - Math.trunc(amount));
+    if (newMax < target.hp) {
+      await this.damage([target], target.hp - newMax, VP.Unblockable | VP.Unpowered | (card ? VP.Move : 0), card ? this.playerCreature : null, card);
+    }
+    target.maxHp = newMax;
+    if (target.isPlayer) {
+      this.player.maxHp = newMax;
+      this.player.hp = Math.min(this.player.hp, newMax);
+    }
+  }
+
+  /** Generic stun (CreatureCmd.Stun): the monster skips its next enemy turn. */
+  stunCreature(target: Creature): void {
+    const m = target.monster;
+    if (!m) return;
+    m.stunnedTurns = (m.stunnedTurns ?? 0) + 1;
+  }
+
   addGeneratedCardToHand(card: CardInst): CardInst {
     card.pile = 'hand';
     if (this.hand.length >= 10) {
@@ -1037,6 +1187,7 @@ export class Combat {
   async autoPlayCard(card: CardInst, opts: { forceExhaust?: boolean } = {}): Promise<boolean> {
     if (!this.isInProgress || !card || card.pile === 'none' || card.pile === 'play') return false;
     const def = getCardDef(card.defId);
+    if (this.cardsPlayedThisTurn >= 6 && this.player.relics.some((r) => r.defId === 'velvet_choker')) return false;
     removeFromPile(this, card);
     let target: Creature | null = null;
     if (def.target === 'AnyEnemy') {
@@ -1050,7 +1201,7 @@ export class Combat {
     }
     card.pile = 'play';
     this.playPile.push(card);
-    const play = { card, target, player: this.playerCreature, playIndex: 0 };
+    const play = { card, target, player: this.playerCreature, playIndex: 0, isAutoPlay: true };
     await this.callHook('beforeCardPlayed', play);
     if (def.play) await def.play({ c: this, card, target, xValue: 0, def });
     if (this.playerCreature.hp > 0 && this.isInProgress) {
@@ -1062,7 +1213,7 @@ export class Combat {
       this.playPile.splice(this.playPile.indexOf(card), 1);
       if (def.type === 'Power') {
         card.pile = 'none';
-      } else if (opts.forceExhaust || cardHasKeyword(card, 'Exhaust') || card.exhaustOnNextPlay) {
+      } else if (opts.forceExhaust || cardHasKeyword(card, 'Exhaust') || card.exhaustOnNextPlay || card.enchant === 'goopy') {
         card.exhaustOnNextPlay = false;
         card.pile = 'exhaust';
         this.exhaustPile.push(card);
@@ -1102,6 +1253,11 @@ export class Combat {
   /** Modified damage amount (additive then multiplicative), as Hook.ModifyDamage. */
   calcDamage(target: Creature, dealer: Creature | null, base: number, props: number, card: CardInst | null): number {
     let amount = base;
+    // Enchantment damage hooks run before every listener (Hook.ModifyDamage).
+    if (card && (props & (VP.Move | VP.Unpowered)) === VP.Move) {
+      if (card.enchant === 'tezcat_ember') amount += 3;
+      if (card.enchant === 'instinct') amount *= 2;
+    }
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.modifyDamageAdditive) {
         amount += l.def.modifyDamageAdditive(this, l.inst, target, amount, props, dealer, card);
@@ -1346,6 +1502,8 @@ export class Combat {
   async gainBlock(target: Creature, baseAmount: number, props: number, card: CardInst | null): Promise<number> {
     if (!target.alive) return 0;
     let amount = baseAmount;
+    // Goopy enchantment: + (magnitude - 1) block.
+    if (card && card.enchant === 'goopy' && target.isPlayer) amount += (card.enchantMag ?? 1) - 1;
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.modifyBlockAdditive) {
         amount += l.def.modifyBlockAdditive(this, l.inst, target, amount, props, card);
@@ -1355,6 +1513,8 @@ export class Combat {
     }
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.modifyBlockMultiplicative) {
+        amount *= l.def.modifyBlockMultiplicative(this, l.inst, target, amount, props, card);
+      } else if (l.kind === 'relic' && l.def.modifyBlockMultiplicative) {
         amount *= l.def.modifyBlockMultiplicative(this, l.inst, target, amount, props, card);
       }
     }
@@ -1387,6 +1547,8 @@ export class Combat {
     if (!this.isInProgress) return [];
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.shouldDraw) {
+        if (!l.def.shouldDraw(this, l.inst, fromHandDraw)) return [];
+      } else if (l.kind === 'relic' && l.def.shouldDraw) {
         if (!l.def.shouldDraw(this, l.inst, fromHandDraw)) return [];
       }
     }
@@ -1424,6 +1586,9 @@ export class Combat {
     this.discardPile = [];
     this.drawPile = combined;
     this.addLog('log.shuffle', { n: combined.length }, 'info');
+    for (const l of this.listeners()) {
+      if (l.kind === 'relic' && l.def.afterShuffle) await l.def.afterShuffle(this, l.inst);
+    }
   }
 
   /** Draw from discard pile top to hand (e.g. Headbutt puts a card on top of draw pile). */
@@ -1458,6 +1623,13 @@ export class Combat {
     return card;
   }
 
+  /** Insert a freshly generated card at a random position in the draw pile (CardPilePosition.Random). */
+  insertRandomIntoDraw(card: CardInst): void {
+    const pos = this.drawPile.length === 0 ? 0 : this.rngs.shuffle.nextIntRange(0, this.drawPile.length + 1);
+    card.pile = 'draw';
+    this.drawPile.splice(pos, 0, card);
+  }
+
   /** Sum of Strike-tagged cards across all piles (PerfectedStrike). */
   countStrikeCards(): number {
     let n = 0;
@@ -1486,17 +1658,24 @@ export class Combat {
 // Card helpers
 // ---------------------------------------------------------------------------
 
-export function cardKeywords(card: Pick<CardInst, 'defId' | 'upgraded'>): CardKeyword[] {
+export function cardKeywords(
+  card: Pick<CardInst, 'defId' | 'upgraded'> & { enchant?: string; extraKeywords?: CardKeyword[] },
+): CardKeyword[] {
   const def = getCardDef(card.defId);
   let kws = [...(def.keywords ?? [])];
   if (card.upgraded) {
     for (const k of def.upgradeAddKeywords ?? []) if (!kws.includes(k)) kws.push(k);
     if (def.upgradeRemoveKeywords?.length) kws = kws.filter((k) => !def.upgradeRemoveKeywords!.includes(k));
   }
+  if (card.enchant === 'tezcat_ember' && !kws.includes('Eternal')) kws.push('Eternal');
+  for (const k of card.extraKeywords ?? []) if (!kws.includes(k)) kws.push(k);
   return kws;
 }
 
-export function cardHasKeyword(card: Pick<CardInst, 'defId' | 'upgraded'>, kw: CardKeyword): boolean {
+export function cardHasKeyword(
+  card: Pick<CardInst, 'defId' | 'upgraded'> & { enchant?: string; extraKeywords?: CardKeyword[] },
+  kw: CardKeyword,
+): boolean {
   return cardKeywords(card).includes(kw);
 }
 

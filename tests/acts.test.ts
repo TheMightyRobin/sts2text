@@ -65,7 +65,14 @@ describe('act progression (RunState.AdvanceToNextAct)', () => {
     run.leaveRoom();
     expect(run.actIndex).toBe(1);
     expect(run.actId).toBe('hive');
-    expect(run.room).toBeNull();
+    // Entering the new act opens its Ancient event before the map.
+    const newRoom: any = run.room;
+    expect(newRoom?.type).toBe('ancient');
+    if (newRoom?.type === 'ancient') {
+      expect(newRoom.ancient.options.length).toBe(3);
+      expect(['orobas', 'pael', 'tezcatara', 'darv']).toContain(newRoom.ancient.eventId);
+    }
+    run.room = null;
     expect(run.current).toBeNull();
     expect(run.mapCoord).toEqual({ col: 3, row: 0 });
     expect(run.map).not.toBe(mapBefore);
@@ -91,6 +98,8 @@ describe('act progression (RunState.AdvanceToNextAct)', () => {
     const run = newRun('ACTS3');
     run.advanceToNextAct();
     expect(run.actId).toBe('hive');
+    expect(run.room?.type).toBe('ancient');
+    run.room = null;
     // First monster room of the act draws from the Hive roster.
     const room = run.enter(run.selectable()[0]!.id);
     expect(room.type === 'combat' || room.type === 'event').toBe(true);
@@ -160,7 +169,7 @@ describe('act names and map title localization', () => {
 
 
 describe('TUI act transition', () => {
-  it('boss reward `next` advances to the next act map with the new act title', async () => {
+  it('boss reward `next` advances to the next act, opens its Ancient, then reaches the map', async () => {
     setLocale('en');
     const app = new GameApp(() => {});
     await submit(app, '');
@@ -178,6 +187,22 @@ describe('TUI act transition', () => {
     await submit(app, 'next');
     expect(run.actIndex).toBe(1);
     expect(run.actId).toBe('hive');
+    expect((run.room as any)?.type).toBe('ancient');
+    // Answer the Ancient (and any opening pickers/reward) to return to the map.
+    await submit(app, '1');
+    for (let i = 0; i < 24; i++) {
+      if (app.state.pending) {
+        await submit(app, '1');
+        continue;
+      }
+      const cur = app.state.run!.room;
+      if (cur && cur.type === 'reward') {
+        if (!cur.reward.cardTaken) await submit(app, 'skip');
+        await submit(app, 'next');
+        continue;
+      }
+      break;
+    }
     expect(run.room as any).toBeNull();
     const frame = renderFrame(app.state, 120, 40).toAnsi('#000000');
     expect(frame).toContain('Map — Act 2: Hive');

@@ -124,6 +124,8 @@ export function cardFormatCtx(
   }
   set('Block', v.block);
   set('VulnerablePower', v.vulnerable);
+  set('WeakPower', v.weak);
+  set('IntangiblePower', v.intangible);
   set('Repeat', v.repeat);
   set('Cards', v.cards);
   set('HpLoss', v.hpLoss);
@@ -176,6 +178,9 @@ export function cardFormatCtx(
       break;
     case 'stone_armor':
       ctx.PlatingPower = v.plating;
+      break;
+    case 'protector':
+      ctx.CalculatedDamage = v.damage;
       break;
     case 'tank':
       ctx.DamageIncrease = 0.5;
@@ -334,7 +339,7 @@ export function powerDesc(powerId: string, amount: number): string {
  * Placeholder values for official relic descriptions, mirroring the relic implementations
  * in src/game/content/relics.ts (keep in sync when values change).
  */
-const RELIC_TEXT_VARS: Record<string, Record<string, number>> = {
+const RELIC_TEXT_VARS: Record<string, Record<string, string | number>> = {
   sword_of_stone: { Elites: 5 },
   sword_of_jade: { StrengthPower: 3 },
   burning_blood: { Heal: 6 },
@@ -371,6 +376,88 @@ const RELIC_TEXT_VARS: Record<string, Record<string, number>> = {
   pomander: { Cards: 1 },
   small_capsule: {},
   stone_humidifier: { MaxHp: 5 },
+  // Orobas (Hive)
+  electric_shrymp: {},
+  glass_eye: {},
+  alchemical_coffer: { PotionSlots: 4 },
+  driftwood: {},
+  radiant_pearl: { Cards: 1 },
+  sand_castle: { Cards: 6 },
+  // Dynamic string placeholders left empty so the official sentence uses its generic branch.
+  touch_of_orobas: { StarterRelic: '' },
+  archaic_tooth: { StarterCard: '' },
+  sea_glass: { Cards: 15, Character: '' },
+  prismatic_gem: { Energy: 1 },
+  // Pael (Hive)
+  paels_flesh: { Energy: 1 },
+  paels_horn: {},
+  paels_tears: { Energy: 2, energyPrefix: 1 },
+  paels_wing: { Sacrifices: 2 },
+  paels_eye: {},
+  paels_blood: { Cards: 1 },
+  paels_claw: { EnchantmentName: 'Goopy' },
+  paels_tooth: { Cards: 5, CardTitles: '' },
+  paels_legion: { Turns: 2 },
+  paels_growth: { EnchantmentName: 'Clone' },
+  // Tezcatara (Hive)
+  very_hot_cocoa: { Energy: 4 },
+  yummy_cookie: { Cards: 4 },
+  biiig_hug: { Cards: 4 },
+  storybook: {},
+  toasty_mittens: { StrengthPower: 1 },
+  golden_compass: {},
+  pumpkin_candle: { Energy: 1, CombatCount: 5 },
+  toy_box: { Relics: 5, Combats: 3 },
+  seal_of_gold: { Gold: 3, Energy: 1 },
+  nutritious_soup: {},
+  // Nonupeipe (Glory)
+  blessed_antler: { Energy: 1, Cards: 3 },
+  brilliant_scarf: {},
+  delicate_frond: {},
+  diamond_diadem: { Block: 20 },
+  fur_coat: { Combats: 8 },
+  glitter: {},
+  jewelry_box: {},
+  looming_fruit: { MaxHp: 31 },
+  signet_ring: { Gold: 888 },
+  beautiful_bracelet: { Cards: 4 },
+  // Tanx (Glory)
+  claws: { Cards: 6 },
+  crossbow: {},
+  iron_club: { Cards: 4 },
+  meat_cleaver: {},
+  sai: { Block: 7 },
+  spiked_gauntlets: { Energy: 1, energyPrefix: 1 },
+  tanxs_whistle: {},
+  throwing_axe: {},
+  war_hammer: { Cards: 4 },
+  tri_boomerang: { Cards: 3 },
+  // Vakuu (Glory)
+  blood_soaked_rose: { Energy: 1 },
+  whispering_earring: { Energy: 1 },
+  fiddle: { Cards: 2 },
+  preserved_fog: { Cards: 3 },
+  sere_talon: { Wishes: 3 },
+  distinguished_cape: { Curses: 2, Cards: 3 },
+  choices_paradox: { Cards: 5 },
+  music_box: {},
+  lords_parasol: {},
+  jeweled_mask: {},
+  // Darv (shared)
+  astrolabe: { Cards: 3 },
+  black_star: {},
+  calling_bell: { Relics: 3 },
+  empty_cage: { Cards: 2 },
+  pandoras_box: {},
+  runic_pyramid: {},
+  snecko_eye: { Cards: 2 },
+  ectoplasm: { Energy: 1 },
+  sozu: { Energy: 1 },
+  philosophers_stone: { Energy: 1, StrengthPower: 1 },
+  velvet_choker: { Energy: 1, Cards: 6 },
+  dusty_tome: { AncientCard: '' },
+  black_blood: { Heal: 12 },
+  circlet: {},
 };
 
 export function relicDesc(relicId: string): string {

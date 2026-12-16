@@ -93,9 +93,12 @@ function evalPlaceholder(inner: string, ctx: FormatCtx, self: unknown, opts: For
   }
   const colon = inner.indexOf(':');
   const varName = (colon < 0 ? inner : inner.slice(0, colon)).trim();
+  // SmartFormat object members like `{StarterRelic.StringValue}` resolve against the bare
+  // variable name (the caller supplies the string directly).
+  const lookupName = varName.endsWith('.StringValue') ? varName.slice(0, -'.StringValue'.length) : varName;
   if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(varName)) throw new Unresolved(`bad variable "${varName}"`);
-  if (!(varName in ctx)) throw new Unresolved(`unknown variable "${varName}"`);
-  let val: unknown = ctx[varName];
+  if (!(lookupName in ctx)) throw new Unresolved(`unknown variable "${varName}"`);
+  let val: unknown = ctx[lookupName];
   let rest = colon < 0 ? '' : inner.slice(colon);
   // `{Var:truthy|falsy}` (no formatter name) is a shorthand conditional, e.g.
   // `{InCombat://n(Deals {CalculatedDamage:diff()} damage)|}`.

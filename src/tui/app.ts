@@ -357,7 +357,7 @@ export class GameApp {
         await this.handleCombat(run.room.combat, cmd, raw, arg, parts);
         return;
       case 'reward':
-        this.handleReward(run, cmd, raw, arg, parts);
+        await this.handleReward(run, cmd, raw, arg, parts);
         return;
       case 'rest':
         await this.handleRest(run, cmd, raw);
@@ -600,7 +600,8 @@ export class GameApp {
   }
 
   // -------------------------------------------------------------------------
-  // Ancient (Neow) starting event
+  // Ancient starting events (Neow / Orobas / Pael / Tezcatara / Nonupeipe / Tanx /
+  // Vakuu / Darv)
   // -------------------------------------------------------------------------
   private async handleAncient(run: RunState, cmd: string, arg: string): Promise<void> {
     const room = run.room;
@@ -615,8 +616,14 @@ export class GameApp {
       this.refresh();
       return;
     }
+    const opt = room.ancient.options[n - 1]!;
+    if (opt.kind === 'locked') {
+      this.error(t('event.locked'));
+      this.refresh();
+      return;
+    }
     this.state.message = '';
-    const relicId = await run.chooseNeow(n - 1);
+    const relicId = await run.chooseAncient(n - 1);
     if (!relicId) {
       this.error(t('ui.outOfRange'));
       this.refresh();
@@ -895,10 +902,33 @@ export class GameApp {
   // -------------------------------------------------------------------------
   // Reward / rest / shop
   // -------------------------------------------------------------------------
-  private handleReward(run: RunState, cmd: string, raw: string, arg: string, parts: string[]): void {
+  private async handleReward(run: RunState, cmd: string, raw: string, arg: string, parts: string[]): Promise<void> {
     const room = run.room;
     if (!room || room.type !== 'reward') return;
     const r = room.reward;
+
+    // Driftwood: reroll the card reward once.
+    if (cmd === 'reroll' || cmd === 'rr') {
+      if (!run.canRerollReward()) {
+        this.info(t('reward.rerollUnavailable'));
+      } else if (run.rerollRewardCards()) {
+        this.ok(t('reward.rerolled'));
+      }
+      this.refresh();
+      return;
+    }
+    // Pael's Wing: sacrifice the card reward (every 2nd sacrifice grants a relic).
+    if (cmd === 'sacrifice' || cmd === 'sac') {
+      if (!run.canSacrificeReward()) {
+        this.info(t('reward.sacrificeUnavailable'));
+      } else {
+        const got = await run.sacrificeRewardCard();
+        if (got) this.ok(t('reward.sacrificedRelic', { relic: t(`relic.${got}`) }));
+        else this.ok(t('reward.sacrificed'));
+      }
+      this.refresh();
+      return;
+    }
 
     // Potion reward: opt-in. `potion` takes it (asks which potion to replace when slots are full),
     // `potion N` replaces the potion in slot N directly.
@@ -990,24 +1020,35 @@ export class GameApp {
   private async handleRest(run: RunState, cmd: string, raw: string): Promise<void> {
     const room = run.room;
     if (!room || room.type !== 'rest') return;
-    if (cmd === 'rest' || cmd === '1') {
-      if (room.rest.used) {
-        this.info(t('rest.hint'));
-        this.refresh();
-        return;
-      }
+    if (cmd === 'next' || cmd === 'enter' || cmd === '') {
+      run.leaveRoom();
+      this.state.message = '';
+      this.state.roomMessage = '';
+      this.refresh();
+      return;
+    }
+    // Resolve both text names and positional numbers against the options actually shown.
+    const order = run.restOptions();
+    let action = cmd;
+    if (/^\d+$/.test(cmd)) action = order[Number(cmd) - 1] ?? '';
+    if (!['rest', 'smith', 'hatch', 'cook', 'kindle', 'clone'].includes(action)) {
+      this.error(t('ui.unknownCommand', { cmd: raw }));
+      this.refresh();
+      return;
+    }
+    if (room.rest.used) {
+      this.info(t('rest.hint'));
+      this.refresh();
+      return;
+    }
+    if (action === 'rest') {
       const healed = run.restHeal();
       room.rest.used = true;
       this.ok(t('rest.healed', { amount: healed }));
       this.refresh();
       return;
     }
-    if (cmd === 'smith' || cmd === '2') {
-      if (room.rest.used) {
-        this.info(t('rest.hint'));
-        this.refresh();
-        return;
-      }
+    if (action === 'smith') {
       const upgradable = run.player.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
       if (upgradable.length === 0) {
         this.error(t('rest.nothing'));
@@ -1020,12 +1061,7 @@ export class GameApp {
       this.refresh();
       return;
     }
-    if (cmd === 'hatch' || cmd === '3') {
-      if (room.rest.used) {
-        this.info(t('rest.hint'));
-        this.refresh();
-        return;
-      }
+    if (action === 'hatch') {
       if (!run.canHatchEgg()) {
         this.error(t('rest.nothing'));
         this.refresh();
@@ -1037,15 +1073,43 @@ export class GameApp {
       this.refresh();
       return;
     }
-    if (cmd === 'next' || cmd === 'enter' || cmd === '') {
-      run.leaveRoom();
+    if (action === 'cook') {
+      if (!run.canCook()) {
+        this.error(t('rest.needTwoCards'));
+        this.refresh();
+        return;
+      }
       this.state.message = '';
-      this.state.roomMessage = '';
+      const ok = await run.restCook();
+      if (ok) {
+        room.rest.used = true;
+        this.ok(t('rest.cooked'));
+      }
       this.refresh();
       return;
     }
-    this.error(t('ui.unknownCommand', { cmd: raw }));
-    this.refresh();
+    if (action === 'kindle') {
+      if (!run.restKindle()) {
+        this.error(t('rest.nothing'));
+        this.refresh();
+        return;
+      }
+      room.rest.used = true;
+      this.ok(t('rest.kindled'));
+      this.refresh();
+      return;
+    }
+    if (action === 'clone') {
+      if (!run.restClone()) {
+        this.error(t('rest.nothing'));
+        this.refresh();
+        return;
+      }
+      room.rest.used = true;
+      this.ok(t('rest.cloned'));
+      this.refresh();
+      return;
+    }
   }
 
   private handleShop(run: RunState, cmd: string, parts: string[]): void {

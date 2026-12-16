@@ -6,10 +6,11 @@
 
 - [x] **幕间推进**：击败非最终幕 Boss → 奖励房 → 离开时进入下一幕（`RunState.AdvanceToNextAct`），
   新幕地图/事件池/遭遇池/未知房概率重置，保留 HP/金币/牌组/遗物/药水；A10 终幕双 Boss 保持两段。
-- [ ] **每幕起点的其他先古之民事件**：目前只有 Neow（第一幕）；需要移植 Hive 的 Orobas / Pael / Tezcatara、
-  Glory 的 Nonupeipe / Tanx / Vakuu 与共享的 Darv，以及它们给出的遗物池/前置效果。
-  - 现状：进入下一幕时直接到地图，不触发先古之民；`RunState.advanceToNextAct()` 中预留了接入点。
-  - 参考：`Models/Events/Ancients/*.cs`、`Rooms/SharedAncientPool.cs`、`Content/Acts/{Hive,Glory}.cs`。
+- [x] **每幕起点的其他先古之民事件**：进入 Hive（Orobas / Pael / Tezcatara）、Glory（Nonupeipe / Tanx / Vakuu）时
+  按幕抽取先古之民（共享 Darv 在开局按 `SharedAncientPool` 分配到某幕），触发对应事件后再回到地图；非 Neow 的先古之民
+  按 `AncientEventModel.CalculateVars` 治疗缺失生命（A2 旅人 80%）。已移植 74 个先古遗物/遗物池选项、17 张先古卡牌
+  （含先古牌/诅咒/状态牌）、附魔系统（Imbued/Goopy/Swift/Instinct/Tezcatara's Ember/Clone/Glam）与 4 个新能力，
+  以及休息处 Cook/Kindle/Clone、奖励 `reroll`/`sacrifice`、商店 Lord's Parasol 等依赖项。
 
 ## P1 — 事件池补全
 
@@ -52,6 +53,14 @@
 - [ ] Glory Boss 的 Dread（`AscensionManager.IsDread`）专属数值未移植（普通流程不涉及）。
 - [ ] Paper Cuts 当前同步修改 `playerCreature.maxHp` 与 `run.player.maxHp`，确认与参考一致。
 - [ ] 事件/卡牌中未识别的 SmartFormat 占位符会退化为空文本，逐项排查补齐。
+- [ ] 先古之民相关近似项：
+  - [ ] Prismatic Gem / Sea Glass 的多角色卡池：当前其他角色尚未移植，卡池退化为铁甲战士。
+  - [ ] Osty / 充能球 / 箭矢系统未移植：Protector / Quadcast / Divine Shot 作为占位卡（Divine Shot 仅造成伤害）。
+  - [ ] Pael's Legion 不召唤宠物生物，只实现“卡牌格挡翻倍、随后沉睡 2 回合”。
+  - [ ] Whispering Earring 的首回合自动出牌为简化循环（最多 13 张，AnyEnemy 取第一个可命中敌人）。
+  - [ ] Calling Bell 的 3 个遗物奖励用 `grantRandomRelic` ×3 近似（原版为三档奖励选择）。
+  - [ ] Golden Compass 的特殊路径中 `?` 节点仍使用当前幕事件池（未按原版只允许事件）。
+  - [ ] 先古之民事件选项 RNG 使用 `runSeed + xxHash64(事件类名)`（与参考的独立语义流略有差异）。
 
 ## P2 — 界面与打磨
 

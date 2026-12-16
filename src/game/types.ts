@@ -128,6 +128,10 @@ export interface PowerDef {
   afterSideTurnStart?: (c: any, p: any, side: Side, participants: any[]) => Promise<void> | void;
   afterSideTurnEnd?: (c: any, p: any, side: Side, participants: any[]) => Promise<void> | void;
   afterPlayerTurnStart?: (c: any, p: any) => Promise<void> | void;
+  /** Called after the hand is drawn at the start of the player's turn (DrawCardsNextTurnPower). */
+  afterHandDraw?: (c: any, p: any) => Promise<void> | void;
+  /** Called right after the turn's energy is reset (EnergyNextTurnPower). */
+  afterEnergyReset?: (c: any, p: any) => Promise<void> | void;
   /** Called when owner's HP drops from any source (after damage resolution). */
   onOwnerLostHp?: (c: any, p: any, amount: number) => Promise<void> | void;
   afterDeath?: (c: any, p: any, result: any) => Promise<void> | void;
@@ -159,14 +163,42 @@ export interface RelicDef {
   onCombatStart?: (c: any, r: any) => Promise<void> | void;
   onCombatEnd?: (run: any, r: any, won: boolean) => Promise<void> | void;
   afterPlayerTurnStart?: (c: any, r: any) => Promise<void> | void;
+  beforeCardPlayed?: (c: any, r: any, play: any) => Promise<void> | void;
   afterCardPlayed?: (c: any, r: any, play: any) => Promise<void> | void;
+  afterCardExhausted?: (c: any, r: any, card: any, causedByEthereal: boolean) => Promise<void> | void;
   afterDamageReceived?: (c: any, r: any, target: any, result: any, props: number, dealer: any, card: any) => Promise<void> | void;
   afterSideTurnStart?: (c: any, r: any, side: Side, participants: any[]) => Promise<void> | void;
   afterSideTurnEnd?: (c: any, r: any, side: Side, participants: any[]) => Promise<void> | void;
+  /** Called before the player's hand is flushed at the end of their turn (Pael's Tears). */
+  beforeSideTurnEnd?: (c: any, r: any, side: Side, participants: any[]) => Promise<void> | void;
+  /** Called right after the player's energy is reset at the start of a turn (Pael's Tears). */
+  afterEnergyReset?: (c: any, r: any) => Promise<void> | void;
   modifyDamageAdditive?: (c: any, r: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
+  modifyDamageMultiplicative?: (c: any, r: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
   modifyBlockAdditive?: (c: any, r: any, target: any, amount: number, props: number, card: any) => number;
+  modifyBlockMultiplicative?: (c: any, r: any, target: any, amount: number, props: number, card: any) => number;
+  afterBlockGained?: (c: any, r: any, creature: any, amount: number, props: number, card: any) => Promise<void> | void;
   /** Adjust the number of cards drawn at the start of the player's turn. */
   modifyHandDraw?: (c: any, r: any, count: number) => number;
+  /** Return false to prevent drawing (Fiddle). */
+  shouldDraw?: (c: any, r: any, fromHandDraw: boolean) => boolean;
+  /** Modify a card's energy cost during combat (Brilliant Scarf / Spiked Gauntlets). */
+  modifyEnergyCost?: (c: any, r: any, card: any, cost: number) => number | null;
+  /** Extra max energy for this combat (Prismatic Gem, Blessed Antler, Pael's Flesh ...). */
+  modifyMaxEnergy?: (c: any, r: any) => number;
+  /** Extra times a card is played (Throwing Axe). */
+  modifyCardPlayCount?: (c: any, r: any, card: any) => number;
+  /** Fired after the play-count modifiers were consulted for a card. */
+  afterModifyingCardPlayCount?: (c: any, r: any, card: any) => void;
+  /** Return false to keep the hand from being discarded at end of turn (Runic Pyramid). */
+  shouldFlush?: (c: any, r: any) => boolean;
+  /** Fired after the discard pile is shuffled back into the draw pile (Biiig Hug). */
+  afterShuffle?: (c: any, r: any) => Promise<void> | void;
+  /** Fired for every enemy added to the combat (Philosopher's Stone, Fur Coat). */
+  afterCreatureAddedToCombat?: (c: any, r: any, creature: any) => Promise<void> | void;
+  /** Pael's Eye: take an extra turn before the enemy acts when the player ended with no cards played. */
+  shouldTakeExtraTurnEarly?: (c: any, r: any) => boolean;
+  afterTakingExtraTurn?: (c: any, r: any) => void;
   /** One-shot pickup effect (Neow relics etc.). Awaited by RunState.obtainRelic. */
   onObtain?: (run: any, r: any) => Promise<void> | void;
   /** Called after resting at a rest site (restHeal). */

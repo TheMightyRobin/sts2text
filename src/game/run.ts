@@ -25,6 +25,7 @@ import {
   type PotionInst,
   Cmd,
   VP,
+  cardHasTag,
   unstableShuffle,
 } from './combat';
 import {
@@ -46,7 +47,15 @@ import {
   isRelicRegistered,
 } from './content/relics';
 import { IRONCLAD_CARD_POOL } from './content/cards';
-import { ACT_META, buildActMap, chooseRunActs, type ActId, type MapData, type MapNode } from './map';
+import { ALL_CHARACTER_IDS } from './content/characters';
+import {
+  applyEnchant,
+  canEnchantCard,
+  TRANSCENDENCE_CARDS,
+  TRANSCENDENCE_STARTERS,
+  type EnchantKind,
+} from './enchant';
+import { ACT_META, buildActMap, buildGoldenPathMap, chooseRunActs, type ActId, type MapData, type MapNode } from './map';
 import { createEventScene, eventPoolFor, getEventDef, makeEventCtx, type EventScene } from './events';
 export type { MapData, MapNode } from './map';
 import { t } from '../i18n';
@@ -59,12 +68,37 @@ const UNKNOWN_ODDS_BASE = {
   shop: Math.fround(0.03),
 };
 
+/** Static Ancient pools per act (Content/Acts/*.cs StaticAncientPool). */
+export const ACT_ANCIENTS: Record<ActId, AncientEventId[]> = {
+  overgrowth: ['neow'],
+  underdocks: ['neow'],
+  hive: ['orobas', 'pael', 'tezcatara'],
+  glory: ['nonupeipe', 'tanx', 'vakuu'],
+};
+/** SharedAncientPool.All: distributed across acts 2..N. */
+export const SHARED_ANCIENTS: AncientEventId[] = ['darv'];
+/** Event id -> Game event class name for event RNG seeding. */
+const ANCIENT_RNG_NAMES: Record<AncientEventId, string> = {
+  neow: 'Neow',
+  orobas: 'Orobas',
+  pael: 'Pael',
+  tezcatara: 'Tezcatara',
+  nonupeipe: 'Nonupeipe',
+  tanx: 'Tanx',
+  vakuu: 'Vakuu',
+  darv: 'Darv',
+};
+
 export type RoomType = 'monster' | 'elite' | 'boss' | 'rest' | 'shop' | 'treasure' | 'unknown';
 export type MapNodeType = RoomType;
 
 export interface RewardState {
   gold: number;
   cardChoices: string[] | null;
+  /** Driftwood: one reroll per card reward. */
+  rerolled?: boolean;
+  /** Pael's Wing: the card reward was sacrificed. */
+  sacrificed?: boolean;
   /** True when the offered cards are upgraded (Silver Crucible). */
   cardChoicesUpgraded?: boolean;
   /** True when the offered cards carry the Glam enchantment (Silken Tress). */
@@ -79,14 +113,26 @@ export interface RewardState {
   potionTaken: boolean;
 }
 
-/** An option in an Ancient (starting) event. */
+export type AncientEventId =
+  | 'neow'
+  | 'orobas'
+  | 'pael'
+  | 'tezcatara'
+  | 'nonupeipe'
+  | 'tanx'
+  | 'vakuu'
+  | 'darv';
+
+/** An option in an Ancient event. `locked` marks Orobas' empty third pool slot. */
 export interface AncientOption {
   relicId: string;
-  kind: 'positive' | 'cursed';
+  kind: 'positive' | 'cursed' | 'locked';
+  /** Extra preconfigured relic state (SeaGlass character, DustyTome card). */
+  data?: Record<string, any>;
 }
 
 export interface AncientState {
-  eventId: 'neow';
+  eventId: AncientEventId;
   options: AncientOption[];
   picked: number | null;
 }
@@ -152,6 +198,10 @@ export class RunState implements RunLike {
   /** Shuffled event pool for the current act (RunState._eventSequence). */
   private eventSequence: string[] = [];
   private eventsVisited = 0;
+  /** Shared Ancient allocation per act (RunState.GenerateAllActRooms). */
+  private sharedAncientsByAct: AncientEventId[][] = [];
+  /** Ancient selected for the current act's starting Ancient room. */
+  private currentActAncient: AncientEventId = 'neow';
   private visitedEventIds = new Set<string>();
   /** UnknownMapPointOdds running odds (base: Monster 10%, Elite disabled, Treasure 2%, Shop 3%). */
   private unknownOdds = { ...UNKNOWN_ODDS_BASE };
@@ -197,8 +247,10 @@ export class RunState implements RunLike {
       maxPotionSlots: this.ascension >= 4 ? 2 : 3, // TightBelt (A4) removes one potion slot
     };
     this.map = this.buildActMap();
+    this.sharedAncientsByAct = this.allocateSharedAncients();
     this.eventSequence = this.buildEventSequence();
     // Every run opens with the Ancient event (Neow) before the map.
+    this.currentActAncient = 'neow';
     this.room = this.createNeowEvent();
   }
 
@@ -227,6 +279,36 @@ export class RunState implements RunLike {
   // -------------------------------------------------------------------------
   // Ancient (Neow) starting event
   // -------------------------------------------------------------------------
+  /** Independent RNG derived from a semantic key (KeyedRngSeed / ForSemanticKey stand-in). */
+  private semanticRng(key: string): Rng {
+    return new Rng((this.rngSet.seed + getDeterministicHashCode(key)) & 0xffffffffn);
+  }
+
+  /** RunState.GenerateAllActRooms: allocate shared Ancients (Darv) across acts 2..N. */
+  private allocateSharedAncients(): AncientEventId[][] {
+    const remaining: AncientEventId[] = [...SHARED_ANCIENTS];
+    unstableShuffle(remaining, this.semanticRng('run_setup/shared_ancients/shuffle'));
+    const subsets: AncientEventId[][] = [[]];
+    for (let i = 1; i < this.acts.length; i++) {
+      const rng = this.semanticRng(`run_setup/shared_ancients/act=${i}/count`);
+      const count = rng.nextInt(remaining.length + 1);
+      subsets.push(remaining.splice(0, count));
+    }
+    return subsets;
+  }
+
+  /** RunState.GenerateActRooms: draw this act's Ancient from its static pool + shared subset. */
+  private pickActAncient(): AncientEventId {
+    if (this.actIndex === 0) return 'neow';
+    const pool = [
+      ...(ACT_ANCIENTS[this.actId] ?? []),
+      ...(this.sharedAncientsByAct[this.actIndex] ?? []),
+    ];
+    if (pool.length === 0) return 'neow';
+    const rng = this.semanticRng(`run_setup/act=${this.actIndex}/ancient/slot=0`);
+    return rng.nextItem(pool) ?? pool[0]!;
+  }
+
   private createNeowEvent(): Extract<RoomState, { type: 'ancient' }> {
     // EventModel.cs: Rng = new Rng((uint)(runSeed + playerSlot + GetDeterministicHashCode(eventId)))
     const seed32 = (this.rngSet.seed + getDeterministicHashCode('Neow')) & 0xffffffffn;
@@ -263,26 +345,156 @@ export class RunState implements RunLike {
     return { type: 'ancient', ancient: { eventId: 'neow', options, picked: null } };
   }
 
-  /** Choose one of Neow's blessings. Returns the granted relic id (or null when invalid). */
-  async chooseNeow(index: number): Promise<string | null> {
+  /** True when the player owns a pet-granting event relic (Pael veto). */
+  private hasEventPet(): boolean {
+    return this.player.relics.some((r) => r.defId === 'byrdpip' || r.defId === 'paels_legion');
+  }
+
+  /** DustyTome.SetupForPlayer: pick a random Ancient card from the character pool (PlayerRng.Rewards). */
+  private rollDustyTomeCard(): string | null {
+    const pool = IRONCLAD_CARD_POOL.filter((id) => {
+      const d = getCardDef(id);
+      return d.rarity === 'Ancient' && !TRANSCENDENCE_CARDS.includes(id);
+    });
+    return this.playerRng.rewards.nextItem(pool) ?? null;
+  }
+
+  /** Build the Ancient event room for the selected Ancient (includes the event-start heal). */
+  private createAncientEvent(eventId: AncientEventId): Extract<RoomState, { type: 'ancient' }> {
+    if (eventId === 'neow') return this.createNeowEvent();
+    // AncientEventModel.CalculateVars: non-Neow Ancients heal missing HP (80% at A2 Weary Traveler).
+    const missing = this.player.maxHp - this.player.hp;
+    if (missing > 0) {
+      this.healPlayer(this.ascension >= 2 ? Math.floor(missing * 0.8) : missing);
+    }
+    const seed32 = (this.rngSet.seed + getDeterministicHashCode(ANCIENT_RNG_NAMES[eventId])) & 0xffffffffn;
+    const rng = new Rng(seed32);
+    const options = this.buildAncientOptions(eventId, rng);
+    return { type: 'ancient', ancient: { eventId, options, picked: null } };
+  }
+
+  private buildAncientOptions(eventId: AncientEventId, rng: Rng): AncientOption[] {
+    const pos = (relicId: string, data?: Record<string, any>): AncientOption => ({ relicId, kind: 'positive', data });
+    switch (eventId) {
+      case 'orobas': {
+        const otherChars = ALL_CHARACTER_IDS.filter((id) => id !== this.player.characterId);
+        const seaGlassCharacter = rng.nextItem(otherChars) ?? this.player.characterId;
+        const thirdPool1 = rng.nextFloat() < Math.fround(1 / 3) ? 'prismatic_gem' : 'sea_glass';
+        const first = rng.nextItem(['electric_shrymp', 'glass_eye', thirdPool1])!;
+        const pool3: string[] = [];
+        if (this.player.relics.some((r) => r.defId === 'burning_blood')) pool3.push('touch_of_orobas');
+        if (this.player.deck.some((c) => TRANSCENDENCE_STARTERS[c.defId])) pool3.push('archaic_tooth');
+        const second = rng.nextItem(['alchemical_coffer', 'driftwood', 'radiant_pearl', 'sand_castle'])!;
+        const third = pool3.length > 0 ? rng.nextItem(pool3)! : null;
+        const opts: AncientOption[] = [
+          first === 'sea_glass' ? pos(first, { characterId: seaGlassCharacter }) : pos(first),
+          pos(second),
+          third ? pos(third) : { relicId: '', kind: 'locked' },
+        ];
+        return opts;
+      }
+      case 'pael': {
+        const first = rng.nextItem(['paels_flesh', 'paels_horn', 'paels_tears'])!;
+        const secondCandidates = ['paels_wing'];
+        if (this.player.deck.filter((c) => canEnchantCard(c, 'goopy')).length >= 3) secondCandidates.push('paels_claw');
+        if (this.player.deck.filter((c) => this.canRemoveCard(c)).length >= 5) secondCandidates.push('paels_tooth');
+        secondCandidates.push(...secondCandidates);
+        secondCandidates.push('paels_growth');
+        const second = rng.nextItem(secondCandidates)!;
+        const thirdCandidates = ['paels_eye', 'paels_blood'];
+        if (!this.hasEventPet()) thirdCandidates.push('paels_legion');
+        const third = rng.nextItem(thirdCandidates)!;
+        return [pos(first), pos(second), pos(third)];
+      }
+      case 'tezcatara': {
+        const firstCandidates = ['very_hot_cocoa', 'yummy_cookie'];
+        if (this.player.deck.some((c) => getCardDef(c.defId).rarity === 'Basic' && cardHasTag(c, 'Strike'))) {
+          firstCandidates.push('nutritious_soup');
+        }
+        const first = rng.nextItem(firstCandidates)!;
+        const second = rng.nextItem(['biiig_hug', 'storybook', 'toasty_mittens'])!;
+        const third = rng.nextItem(['golden_compass', 'pumpkin_candle', 'toy_box', 'seal_of_gold'])!;
+        return [pos(first), pos(second), pos(third)];
+      }
+      case 'nonupeipe': {
+        const candidates = [
+          'blessed_antler', 'brilliant_scarf', 'delicate_frond', 'diamond_diadem', 'fur_coat',
+          'glitter', 'jewelry_box', 'looming_fruit', 'signet_ring',
+        ];
+        if (this.player.deck.filter((c) => canEnchantCard(c, 'swift')).length >= 4) candidates.push('beautiful_bracelet');
+        unstableShuffle(candidates, rng);
+        return candidates.slice(0, 3).map((id) => pos(id));
+      }
+      case 'tanx': {
+        const candidates = [
+          'claws', 'crossbow', 'iron_club', 'meat_cleaver', 'sai', 'spiked_gauntlets',
+          'tanxs_whistle', 'throwing_axe', 'war_hammer',
+        ];
+        if (this.player.deck.filter((c) => canEnchantCard(c, 'instinct')).length >= 3) candidates.push('tri_boomerang');
+        unstableShuffle(candidates, rng);
+        return candidates.slice(0, 3).map((id) => pos(id));
+      }
+      case 'vakuu': {
+        const first = rng.nextItem(['blood_soaked_rose', 'whispering_earring', 'fiddle'])!;
+        const second = rng.nextItem(['preserved_fog', 'sere_talon', 'distinguished_cape'])!;
+        const third = rng.nextItem(['choices_paradox', 'music_box', 'lords_parasol', 'jeweled_mask'])!;
+        return [pos(first), pos(second), pos(third)];
+      }
+      case 'darv': {
+        const sets: [string, (act: number) => boolean][] = [
+          ['astrolabe', () => true],
+          ['black_star', () => true],
+          ['calling_bell', () => true],
+          ['empty_cage', () => true],
+          ['pandoras_box', () => true],
+          ['runic_pyramid', () => true],
+          ['snecko_eye', () => true],
+          ['ectoplasm', (act) => act === 1],
+          ['sozu', (act) => act === 1],
+          ['philosophers_stone', (act) => act >= 1],
+          ['velvet_choker', (act) => act >= 1],
+        ];
+        const options: AncientOption[] = [];
+        for (const [relic, filter] of sets) {
+          if (!filter(this.actIndex)) continue;
+          const picked = rng.nextItem([relic])!;
+          options.push(pos(picked));
+        }
+        unstableShuffle(options, rng);
+        if (!rng.nextBool()) return options.slice(0, 3);
+        const ancientCard = this.rollDustyTomeCard();
+        return [...options.slice(0, 2), pos('dusty_tome', ancientCard ? { ancientCard } : undefined)];
+      }
+      default:
+        return [];
+    }
+  }
+
+  /** Choose one of the current Ancient event's options. Returns the granted relic id (or null). */
+  async chooseAncient(index: number): Promise<string | null> {
     const room = this.room;
     if (!room || room.type !== 'ancient') return null;
     if (room.ancient.picked !== null) return null;
     const opt = room.ancient.options[index];
-    if (!opt) return null;
+    if (!opt || opt.kind === 'locked') return null;
     room.ancient.picked = index;
     // The event ends as soon as the choice is made; onObtain may open a reward room or picker.
     this.room = null;
-    await this.obtainRelic(opt.relicId);
+    await this.obtainRelic(opt.relicId, opt.data);
     return opt.relicId;
   }
 
+  /** Backwards-compatible alias used by older callers/tests (Neow is just another Ancient). */
+  async chooseNeow(index: number): Promise<string | null> {
+    return this.chooseAncient(index);
+  }
+
   /** Give the player a relic and run its one-shot pickup effect. */
-  async obtainRelic(id: string): Promise<boolean> {
+  async obtainRelic(id: string, data?: Record<string, any>): Promise<boolean> {
     const def = getRelicDef(id);
     if (!def) return false;
     if (this.player.relics.some((r) => r.defId === id)) return false;
-    const inst: RelicInst = { defId: id, counter: 0, data: {} };
+    const inst: RelicInst = { defId: id, counter: 0, data: data ? { ...data } : {} };
     this.player.relics.push(inst);
     if (def.onObtain) await def.onObtain(this, inst);
     return true;
@@ -333,7 +545,7 @@ export class RunState implements RunLike {
    * Common/Uncommon/Rare for regular cards (Status/Curse keep the whole pool) and excludes
    * the original card.
    */
-  transformCardInDeck(card: CardInst, rng?: Rng): boolean {
+  transformCardInDeck(card: CardInst, rng?: Rng, opts?: { upgrade?: boolean }): boolean {
     if (!this.canTransformCard(card)) return false;
     const idx = this.player.deck.findIndex((c) => c.uid === card.uid);
     if (idx < 0) return false;
@@ -348,9 +560,44 @@ export class RunState implements RunLike {
     }
     const nextId = (rng ?? this.playerRng.transformations).nextItem(pool);
     if (!nextId) return false;
+    const replacement = makeCard(nextId, false);
+    if (opts?.upgrade) this.upgradeDeckCard(replacement);
     this.player.deck.splice(idx, 1);
-    this.player.deck.splice(idx, 0, makeCard(nextId, false));
+    this.player.deck.splice(idx, 0, replacement);
     return true;
+  }
+
+  /** Upgrade a card instance in the persistent deck (updates values and cost). */
+  upgradeDeckCard(card: CardInst): boolean {
+    if (card.upgraded) return false;
+    const def = getCardDef(card.defId);
+    if (!def.upgrade) return false;
+    card.upgraded = true;
+    def.upgrade(card.vals);
+    if (def.upgradeCost !== undefined) card.cost = def.upgradeCost;
+    return true;
+  }
+
+  /** Replace a deck card preserving its upgrade level and (if still eligible) enchantment. */
+  replaceCardPreserving(card: CardInst, newDefId: string): CardInst | null {
+    const idx = this.player.deck.findIndex((c) => c.uid === card.uid);
+    if (idx < 0) return null;
+    const next = makeCard(newDefId, card.upgraded);
+    if (card.enchant) {
+      const def = getCardDef(newDefId);
+      const okType = def.type !== 'Status' && def.type !== 'Curse' && def.type !== 'Quest';
+      if (okType && canEnchantCard(next, card.enchant as EnchantKind)) {
+        next.enchant = card.enchant;
+        next.enchantMag = card.enchantMag;
+      }
+    }
+    this.player.deck.splice(idx, 1, next);
+    return next;
+  }
+
+  /** Enchant a deck card (no-op when the enchantment is not eligible). */
+  enchantDeckCard(card: CardInst, kind: EnchantKind, magnitude = 1): boolean {
+    return applyEnchant(card, kind, magnitude);
   }
 
   /** Sequentially ask the player to pick cards from the deck (for relic effects). */
@@ -369,6 +616,39 @@ export class RunState implements RunLike {
       picked.push(chosen);
     }
     return picked;
+  }
+
+  /** Sequentially ask the player to pick up to `max` cards from an explicit list (SeaGlass). */
+  async chooseCardsFromList(purpose: string, cards: CardInst[], max: number): Promise<CardInst[]> {
+    if (!this.ui) return [];
+    const picked: CardInst[] = [];
+    for (let i = 0; i < max; i++) {
+      const pool = cards.filter((c) => !picked.includes(c));
+      if (pool.length === 0) break;
+      const chosen = await this.ui.chooseCard(purpose, pool);
+      if (!chosen) break;
+      picked.push(chosen);
+    }
+    return picked;
+  }
+
+  /** Pick `count` distinct cards of one rarity from the character pool (Glass Eye / Sea Glass). */
+  rollCardsOfRarity(rarity: 'Common' | 'Uncommon' | 'Rare', count: number, rng: Rng): CardInst[] {
+    const pool = ironcladRewardPool(rarity).map((c) => c.id);
+    const picked: CardInst[] = [];
+    for (let i = 0; i < count; i++) {
+      const remaining = pool.filter((id) => !picked.some((c) => c.defId === id));
+      const id = rng.nextItem(remaining);
+      if (!id) break;
+      picked.push(makeCard(id, false));
+    }
+    return picked;
+  }
+
+  /** Choose one of a custom list of card options (Glass Eye rewards); null skips. */
+  async chooseRewardOptionFromList(purpose: string, cards: CardInst[]): Promise<CardInst | null> {
+    if (!this.ui || cards.length === 0) return null;
+    return this.ui.chooseCard(purpose, cards);
   }
 
   /** Replace the current room with a reward room (Lost Coffer's card/potion rewards etc.). */
@@ -403,6 +683,10 @@ export class RunState implements RunLike {
 
   relicInst(id: string): RelicInst | undefined {
     return this.player.relics.find((r) => r.defId === id);
+  }
+
+  hasRelic(id: string): boolean {
+    return this.player.relics.some((r) => r.defId === id);
   }
 
   /** Winged Boots: up to 3 free jumps to any room in the next row. */
@@ -571,7 +855,8 @@ export class RunState implements RunLike {
   // -------------------------------------------------------------------------
 
   gainGold(amount: number): void {
-    const n = Math.max(0, Math.trunc(amount));
+    let n = Math.max(0, Math.trunc(amount));
+    if (this.hasRelic('ectoplasm')) n = 0;
     this.player.gold += n;
     this.addLog('run.gainedGold', { amount: n });
   }
@@ -734,7 +1019,7 @@ export class RunState implements RunLike {
     if (!room || room.type !== 'reward') return;
     const r = room.reward;
     if (!r.goldTaken) {
-      this.player.gold += r.gold;
+      this.gainGold(r.gold);
       r.goldTaken = true;
     }
     if (r.relicId && !r.relicTaken) {
@@ -783,6 +1068,7 @@ export class RunState implements RunLike {
     const potionId = r.potionId;
     if (!potionId) return { ok: false, reason: 'noReward' };
     if (r.potionTaken) return { ok: false, reason: 'taken' };
+    if (this.hasRelic('sozu')) return { ok: false, reason: 'full' };
     if (slot !== undefined) {
       if (!Number.isInteger(slot) || slot < 0 || slot >= this.player.maxPotionSlots) {
         return { ok: false, reason: 'invalidSlot' };
@@ -809,6 +1095,13 @@ export class RunState implements RunLike {
       const candidates = RELIC_POOL.filter((id) => !this.player.relics.some((r) => r.defId === id));
       if (candidates.length > 0) relicId = rng.nextItem(candidates)!;
       else gold += 30;
+      // Black Star: elites drop an additional relic.
+      if (this.hasRelic('black_star')) {
+        const more = RELIC_POOL.filter((id) => id !== relicId && !this.player.relics.some((r) => r.defId === id));
+        const extra = rng.nextItem(more);
+        if (extra) this.addRelic(extra);
+        else gold += 30;
+      }
     }
     let potionId: string | null = null;
     const potionChance = roomType === 'elite' ? 1 : 0.4;
@@ -829,6 +1122,8 @@ export class RunState implements RunLike {
       tress.data = { ...(tress.data ?? {}), used: true };
       cardChoicesEnchanted = true;
     }
+    // Glitter: every card reward option is enchanted with Glam.
+    if (this.hasRelic('glitter')) cardChoicesEnchanted = true;
     const cardChoices = this.rollCardReward('regular', rng).map((c) => c.id);
     return {
       gold,
@@ -886,6 +1181,7 @@ export class RunState implements RunLike {
       tress.data = { ...(tress.data ?? {}), used: true };
       cardChoicesEnchanted = true;
     }
+    if (this.hasRelic('glitter')) cardChoicesEnchanted = true;
     const cardChoices = this.rollCardReward('boss', rng).map((c) => c.id);
 
     // LavaRock.ModifyRewards: 2 extra RelicRewards on the Act 1 boss, once.
@@ -936,6 +1232,7 @@ export class RunState implements RunLike {
   }
 
   addPotion(id: string): boolean {
+    if (this.hasRelic('sozu')) return false;
     const slot = this.firstFreePotionSlot();
     if (slot < 0) return false;
     this.player.potions[slot] = { defId: id };
@@ -957,6 +1254,45 @@ export class RunState implements RunLike {
   skipRewardCard(): void {
     const room = this.room;
     if (room && room.type === 'reward') room.reward.cardTaken = true;
+  }
+
+  /** Driftwood: reroll the current card reward's options once. */
+  canRerollReward(): boolean {
+    const room = this.room;
+    if (!room || room.type !== 'reward') return false;
+    const r = room.reward;
+    return this.hasRelic('driftwood') && !r.rerolled && !r.cardTaken && !!r.cardChoices;
+  }
+
+  rerollRewardCards(): boolean {
+    const room = this.room;
+    if (!room || room.type !== 'reward' || !this.canRerollReward()) return false;
+    const r = room.reward;
+    r.cardChoices = this.rollCardReward(room.roomType === 'boss' ? 'boss' : 'regular', this.playerRng.rewards).map((c) => c.id);
+    r.rerolled = true;
+    return true;
+  }
+
+  /** Pael's Wing: sacrifice the current card reward; every 2nd sacrifice grants a relic. */
+  canSacrificeReward(): boolean {
+    const room = this.room;
+    if (!room || room.type !== 'reward') return false;
+    const r = room.reward;
+    return this.hasRelic('paels_wing') && !r.sacrificed && !r.cardTaken && !!r.cardChoices;
+  }
+
+  async sacrificeRewardCard(): Promise<string | null | undefined> {
+    const room = this.room;
+    if (!room || room.type !== 'reward' || !this.canSacrificeReward()) return undefined;
+    const r = room.reward;
+    r.cardTaken = true;
+    r.sacrificed = true;
+    const wing = this.relicInst('paels_wing')!;
+    wing.counter++;
+    if (wing.counter % 2 !== 0) return null;
+    const id = this.pullNextRelic(this.playerRng.rewards);
+    if (id) await this.obtainRelic(id);
+    return id;
   }
 
   /** Leave the current non-combat room (reward / rest / shop / treasure / event). */
@@ -1000,6 +1336,9 @@ export class RunState implements RunLike {
     this.monsterFightsThisAct = 0;
     this.map = this.buildActMap();
     this.eventSequence = this.buildEventSequence();
+    // Each act opens with its Ancient event before returning to the map.
+    this.currentActAncient = this.pickActAncient();
+    this.room = this.createAncientEvent(this.currentActAncient);
     return true;
   }
 
@@ -1044,12 +1383,64 @@ export class RunState implements RunLike {
 
   restUpgrade(cardUid: number): boolean {
     const card = this.player.deck.find((c) => c.uid === cardUid);
-    if (!card || card.upgraded) return false;
-    const def = getCardDef(card.defId);
-    if (!def.upgrade) return false;
-    card.upgraded = true;
-    def.upgrade(card.vals);
-    if (def.upgradeCost !== undefined) card.cost = def.upgradeCost;
+    if (!card) return false;
+    return this.upgradeDeckCard(card);
+  }
+
+  /** Meat Cleaver: Cook rest option is shown when at least 2 removable cards are in the deck. */
+  canCook(): boolean {
+    return this.hasRelic('meat_cleaver') && this.player.deck.filter((c) => this.canRemoveCard(c)).length >= 2;
+  }
+
+  /** RestSiteDecision.Cook: remove 2 cards, then gain 5 Max HP. */
+  async restCook(): Promise<boolean> {
+    if (!this.canCook()) return false;
+    const picks = await this.pickDeckCards('cook', 2, (c) => this.canRemoveCard(c));
+    if (picks.length < 2) return false;
+    for (const card of picks) this.removeCardFromDeck(card);
+    this.gainMaxHp(5);
+    return true;
+  }
+
+  canKindle(): boolean {
+    return this.hasRelic('pumpkin_candle');
+  }
+
+  /** KindleRestSiteOption: Pumpkin Candle KindleCount += 5. */
+  restKindle(): boolean {
+    const candle = this.relicInst('pumpkin_candle');
+    if (!candle) return false;
+    candle.data = candle.data ?? {};
+    candle.data.kindle = (candle.data.kindle ?? 0) + 5;
+    return true;
+  }
+
+  canClone(): boolean {
+    return this.player.deck.some((c) => c.enchant === 'clone');
+  }
+
+  /** Ordered rest-site option ids for this run (shared by keyboard shortcuts and the renderer). */
+  restOptions(): string[] {
+    const out = ['rest', 'smith'];
+    if (this.canHatchEgg()) out.push('hatch');
+    if (this.canCook()) out.push('cook');
+    if (this.canKindle()) out.push('kindle');
+    if (this.canClone()) out.push('clone');
+    return out;
+  }
+
+  /** CloneRestSiteOption: duplicate every Clone-enchanted card in the deck. */
+  restClone(): boolean {
+    const originals = this.player.deck.filter((c) => c.enchant === 'clone');
+    if (originals.length === 0) return false;
+    for (const original of originals) {
+      const copy = makeCard(original.defId, original.upgraded);
+      if (original.enchant) {
+        copy.enchant = original.enchant;
+        copy.enchantMag = original.enchantMag;
+      }
+      this.player.deck.push(copy);
+    }
     return true;
   }
 
@@ -1068,7 +1459,23 @@ export class RunState implements RunLike {
       items.push({ kind: 'relic', id: rng.nextItem(relicCandidates)!, price: 150, sold: false });
     }
     items.push({ kind: 'potion', id: rng.nextItem(POTION_POOL)!, price: 50, sold: false });
-    return { items, removePrice: this.ascension >= 6 ? 100 : 75, removeUsed: false }; // A6 Inflation
+    const shop: ShopState = { items, removePrice: this.ascension >= 6 ? 100 : 75, removeUsed: false }; // A6 Inflation
+    // Lords Parasol: immediately buy everything on the shelves for free; removal is free too.
+    if (this.hasRelic('lords_parasol')) {
+      for (const item of items) {
+        if (item.sold) continue;
+        if (item.kind === 'card') {
+          this.player.deck.push(makeCard(item.id, false));
+          item.sold = true;
+        } else if (item.kind === 'relic') {
+          if (this.addRelic(item.id)) item.sold = true;
+        } else if (this.addPotion(item.id)) {
+          item.sold = true;
+        }
+      }
+      shop.removePrice = 0;
+    }
+    return shop;
   }
 
   buyItem(index: number): boolean {
@@ -1122,6 +1529,17 @@ export class RunState implements RunLike {
       this.player.gold += 30;
     }
     return { gold, relicId };
+  }
+
+  /** GoldenCompass.AfterObtained: replace the current act map with the fixed single path. */
+  applyGoldenCompassMap(): void {
+    this.map = buildGoldenPathMap();
+  }
+
+  /** True while the current act's map is the Golden Compass path. */
+  isGoldenPathAct(actIndex: number): boolean {
+    const compass = this.relicInst('golden_compass');
+    return !!compass && compass.data?.goldenPathAct === actIndex;
   }
 
   // -------------------------------------------------------------------------

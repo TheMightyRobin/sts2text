@@ -1678,3 +1678,55 @@ registerPower({
     if (p.amount <= 0) c.removePower(p);
   },
 });
+
+// ---------------------------------------------------------------------------
+// Ancient-event powers (Relax / Diamond Diadem / Snecko Eye)
+// ---------------------------------------------------------------------------
+
+// DrawCardsNextTurnPower: next turn, draw N extra cards, then remove this power.
+registerPower({
+  id: 'draw_cards_next_turn',
+  type: 'Buff',
+  stack: 'counter',
+  modifyHandDraw(_c, p, count) {
+    return count + p.amount;
+  },
+  async afterHandDraw(c, p) {
+    c.removePower(p);
+  },
+});
+
+// EnergyNextTurnPower: gain N energy right after next turn's energy reset, then remove this power.
+registerPower({
+  id: 'energy_next_turn',
+  type: 'Buff',
+  stack: 'counter',
+  async afterEnergyReset(c, p) {
+    await Cmd.gainEnergy(c, p.amount);
+    c.removePower(p);
+  },
+});
+
+// BlurPower: Block is not removed at the start of your next turn; ticks down at your turn start.
+registerPower({
+  id: 'blur',
+  type: 'Buff',
+  stack: 'counter',
+  shouldClearBlock(_c, p, creature) {
+    return creature !== p.owner;
+  },
+  afterSideTurnStart(c, p, _side, participants) {
+    if (participants.includes(p.owner)) c.tickDownDuration(p);
+  },
+});
+
+// ConfusedPower: whenever a card is drawn, its cost is randomized to 0..3 for the rest of combat.
+registerPower({
+  id: 'confused',
+  type: 'Debuff',
+  stack: 'single',
+  afterCardDrawn(c, p, card) {
+    if (!card || card.cost === -1) return;
+    card.costOverrideCombat = c.rngs.combatEnergyCosts.nextInt(4);
+  },
+});

@@ -63,6 +63,8 @@ describe('Ironclad full card pool', () => {
     }
     // No extra non-official cards leaked in.
     const known = new Set([...Object.keys(OFFICIAL_CARDS)]);
+    // Divine Shot only exists in newer builds than the extracted v0.111.1 localization tables.
+    known.add('divine_shot');
     for (const def of allCards()) {
       if (def.id === 'strike_ironclad') continue;
       if (def.rarity === 'Basic') continue;

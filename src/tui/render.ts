@@ -780,6 +780,8 @@ function drawReward(s: Screen, state: AppState, x: number, y: number, w: number,
   }
   let hint = r.cardTaken ? t('reward.nextHint') : t('reward.cardHint');
   if (r.potionId && !r.potionTaken) hint += `  ·  ${t('reward.potionHint')}`;
+  if (run.canRerollReward()) hint += `  ·  ${t('reward.rerollHint')}`;
+  if (run.canSacrificeReward()) hint += `  ·  ${t('reward.sacrificeHint')}`;
   s.put(cx, y + h - 2, hint, { fg: C.dim }, x + w - 2);
 }
 
@@ -790,12 +792,11 @@ function drawRest(s: Screen, state: AppState, x: number, y: number, w: number, h
   const amount = Math.floor(run.player.maxHp * 0.3);
   let cy = y + 2;
   const used = room.rest.used;
-  s.put(x + 3, cy++, t('rest.rest', { amount }), { fg: used ? C.muted : C.green, bold: !used });
-  cy++;
-  s.put(x + 3, cy++, t('rest.smith'), { fg: used ? C.muted : C.cyan, bold: !used });
-  if (run.canHatchEgg()) {
-    cy++;
-    s.put(x + 3, cy++, t('rest.hatch'), { fg: used ? C.muted : C.yellow, bold: !used });
+  const restColors: Record<string, string> = { rest: C.green, smith: C.cyan, hatch: C.yellow, cook: C.orange, kindle: C.red, clone: C.purple };
+  for (let i = 0; i < run.restOptions().length; i++) {
+    const id = run.restOptions()[i]!;
+    const text = id === 'rest' ? t('rest.rest', { amount }) : t(`rest.${id}`);
+    s.put(x + 3, cy++, `[${i + 1}] ${text}`, { fg: used ? C.muted : (restColors[id] ?? C.fg), bold: !used });
   }
   cy += 2;
   s.put(x + 3, cy++, t('rest.hint'), { fg: C.dim }, x + w - 2);
@@ -850,11 +851,19 @@ function drawAncient(s: Screen, state: AppState, x: number, y: number, w: number
       s.put(lx + indent, cy++, ln, st, maxX);
     }
   };
-  putWrapped(t('event.choose'), { fg: C.dim }, 0);
+  putWrapped(t('event.choose', { name: ancientName(room.ancient.eventId) }), { fg: C.dim }, 0);
   cy++;
   for (let i = 0; i < room.ancient.options.length; i++) {
     if (cy >= maxY) break;
     const opt = room.ancient.options[i]!;
+    if (opt.kind === 'locked') {
+      let cx = s.put(lx, cy, `[${i + 1}] `, { fg: C.muted, bold: true }, maxX);
+      cx = s.put(cx, cy, t('event.lockedOption'), { fg: C.muted, dim: true }, maxX);
+      cy++;
+      putWrapped(t('event.lockedDesc'), { fg: C.muted, dim: true }, 4);
+      cy++;
+      continue;
+    }
     const label = t(opt.kind === 'cursed' ? 'event.cursed' : 'event.blessing');
     let cx = s.put(lx, cy, `[${i + 1}] `, { fg: C.gold, bold: true }, maxX);
     cx = s.put(cx, cy, t(`relic.${opt.relicId}`), { fg: opt.kind === 'cursed' ? C.red : C.cyan, bold: true }, maxX);
@@ -1168,6 +1177,8 @@ function hintFor(state: AppState): string {
       const r = room.reward;
       let hint = r.cardTaken ? t('reward.nextHint') : t('reward.cardHint');
       if (r.potionId && !r.potionTaken) hint += `  ·  ${t('reward.potionHint')}`;
+      if (run.canRerollReward()) hint += `  ·  ${t('reward.rerollHint')}`;
+      if (run.canSacrificeReward()) hint += `  ·  ${t('reward.sacrificeHint')}`;
       return hint;
     }
     case 'rest':

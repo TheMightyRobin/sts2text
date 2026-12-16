@@ -1950,3 +1950,312 @@ registerCard({
     await Cmd.attack(c, { damage: card.vals.damage!, attacker: c.playerCreature, card, target });
   },
 });
+
+// ---------------------------------------------------------------------------
+// Ancient cards (Orobas / Pael / Tezcatara / Nonupeipe / Tanx / Vakuu / Darv)
+// Ported from Models/Cards/{Relax,Luminesce,BrightestFlame,Apotheosis,Maul,Whistle,Wish,
+// Apparition,Suppress,Protector,MeteorShower,Quadcast,DivineShot,Enthralled,Folly,
+// CurseOfTheBell,Soot}.cs
+// ---------------------------------------------------------------------------
+
+// Relax: 3-cost Ancient Skill, Exhaust. Gain 16 (18) Block; next turn draw 2 (3) cards and gain 2 (3) Energy.
+registerCard({
+  id: 'relax',
+  type: 'Skill',
+  rarity: 'Ancient',
+  target: 'Self',
+  cost: 3,
+  keywords: ['Exhaust'],
+  gainsBlock: true,
+  base: { block: 16, cards: 2, energy: 2 },
+  upgrade: (v) => { v.block = 18; v.cards = 3; v.energy = 3; },
+  fx: (v) => [blkFx(v.block), { k: 'text', key: 'cardfx.relax', v: v.cards }],
+  async play({ c, card }) {
+    await Cmd.gainBlock(c, c.playerCreature, card.vals.block!, M, card);
+    await Cmd.applyPower(c, c.playerCreature, 'draw_cards_next_turn', card.vals.cards!, c.playerCreature, card);
+    await Cmd.applyPower(c, c.playerCreature, 'energy_next_turn', card.vals.energy!, c.playerCreature, card);
+  },
+});
+
+// Luminesce: 0-cost Token Skill from Radiant Pearl. Retain, Exhaust. Gain 2 (3) Energy.
+registerCard({
+  id: 'luminesce',
+  type: 'Skill',
+  rarity: 'Special',
+  target: 'Self',
+  cost: 0,
+  keywords: ['Retain', 'Exhaust'],
+  base: { energy: 2 },
+  upgrade: (v) => { v.energy = 3; },
+  fx: (v) => [{ k: 'energy', v: v.energy }],
+  async play({ c, card }) {
+    await Cmd.gainEnergy(c, card.vals.energy!);
+  },
+});
+
+// BrightestFlame: 0-cost Ancient Skill (Storybook). Gain 2 (3) Energy, draw 2 (3), lose 2 Max HP.
+registerCard({
+  id: 'brightest_flame',
+  type: 'Skill',
+  rarity: 'Ancient',
+  target: 'Self',
+  cost: 0,
+  base: { energy: 2, cards: 2, maxHp: 2 },
+  upgrade: (v) => { v.energy = 3; v.cards = 3; },
+  fx: (v) => [{ k: 'energy', v: v.energy }, { k: 'draw', v: v.cards }, { k: 'maxHp', v: -v.maxHp }],
+  async play({ c, card }) {
+    await Cmd.gainEnergy(c, card.vals.energy!);
+    await Cmd.draw(c, card.vals.cards!);
+    if (c.isInProgress) await c.loseMaxHp(c.playerCreature, card.vals.maxHp!, card);
+  },
+});
+
+// Apotheosis: 2-cost (upgrade 1) Ancient Skill (Jewelry Box). Innate, Exhaust. Upgrade ALL your cards.
+registerCard({
+  id: 'apotheosis',
+  type: 'Skill',
+  rarity: 'Ancient',
+  target: 'Self',
+  cost: 2,
+  upgradeCost: 1,
+  keywords: ['Exhaust', 'Innate'],
+  base: {},
+  upgrade: () => {},
+  fx: () => [{ k: 'text', key: 'cardfx.apotheosis' }],
+  async play({ c, card }) {
+    const piles = [c.hand, c.drawPile, c.discardPile, c.exhaustPile];
+    for (const pile of piles) {
+      for (const other of pile) {
+        if (other === card) continue;
+        if (other.upgraded) continue;
+        if (!getCardDef(other.defId).upgrade) continue;
+        c.upgradeCardInCombat(other);
+      }
+    }
+  },
+});
+
+// Maul: 1-cost Ancient Attack. Deal 5 (6) damage twice; increase the damage of ALL Maul cards by 2 (3) this combat.
+registerCard({
+  id: 'maul',
+  type: 'Attack',
+  rarity: 'Ancient',
+  target: 'AnyEnemy',
+  cost: 1,
+  base: { damage: 5, increase: 2 },
+  upgrade: (v) => { v.damage += 1; v.increase += 1; },
+  fx: (v) => [dmgFx(v.damage, 2), { k: 'text', key: 'cardfx.maul', v: v.increase }],
+  async play({ c, card, target }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, hits: 2, attacker: c.playerCreature, card, target });
+    const inc = card.vals.increase ?? 2;
+    for (const pile of [c.hand, c.drawPile, c.discardPile, c.exhaustPile, c.playPile]) {
+      for (const other of pile) {
+        if (other.defId !== 'maul') continue;
+        other.vals.damage = (other.vals.damage ?? 5) + inc;
+        other.runtime = other.runtime ?? {};
+        other.runtime.extraDamageFromMaulPlays = (other.runtime.extraDamageFromMaulPlays ?? 0) + inc;
+      }
+    }
+  },
+});
+
+// Whistle: 2-cost Ancient Attack, Exhaust. Deal 33 (44) damage and Stun the enemy.
+registerCard({
+  id: 'whistle',
+  type: 'Attack',
+  rarity: 'Ancient',
+  target: 'AnyEnemy',
+  cost: 2,
+  keywords: ['Exhaust'],
+  base: { damage: 33 },
+  upgrade: (v) => { v.damage += 11; },
+  fx: (v) => [dmgFx(v.damage), { k: 'text', key: 'cardfx.whistle' }],
+  async play({ c, card, target }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, attacker: c.playerCreature, card, target });
+    if (target && c.isInProgress) c.stunCreature(target);
+  },
+});
+
+// Wish: 0-cost Ancient Skill, Exhaust. Put a card from your Draw Pile into your Hand. Upgraded: Retain.
+registerCard({
+  id: 'wish',
+  type: 'Skill',
+  rarity: 'Ancient',
+  target: 'Self',
+  cost: 0,
+  keywords: ['Exhaust'],
+  upgradeAddKeywords: ['Retain'],
+  base: {},
+  upgrade: () => {},
+  fx: () => [{ k: 'text', key: 'cardfx.wish' }],
+  async play({ c }) {
+    if (c.drawPile.length === 0) return;
+    const chosen = await c.ui.chooseCard('drawPileToHand', [...c.drawPile]);
+    if (!chosen) return;
+    const idx = c.drawPile.indexOf(chosen);
+    if (idx < 0) return;
+    c.drawPile.splice(idx, 1);
+    if (c.hand.length >= 10) {
+      chosen.pile = 'discard';
+      c.discardPile.push(chosen);
+      return;
+    }
+    chosen.pile = 'hand';
+    c.hand.push(chosen);
+  },
+});
+
+// Apparition: 1-cost Ancient Skill. Ethereal, Exhaust (upgrade removes Ethereal). Gain 1 Intangible.
+registerCard({
+  id: 'apparition',
+  type: 'Skill',
+  rarity: 'Ancient',
+  target: 'Self',
+  cost: 1,
+  keywords: ['Ethereal', 'Exhaust'],
+  upgradeRemoveKeywords: ['Ethereal'],
+  base: { intangible: 1 },
+  upgrade: () => {},
+  fx: (v) => [{ k: 'apply', power: 'intangible', v: v.intangible, to: 'self' }],
+  async play({ c, card }) {
+    await Cmd.applyPower(c, c.playerCreature, 'intangible', card.vals.intangible ?? 1, c.playerCreature, card);
+  },
+});
+
+// Suppress: 0-cost Ancient Attack (Neutralize transcendent). Innate. Deal 11 (17) damage, apply 3 (5) Weak.
+registerCard({
+  id: 'suppress',
+  type: 'Attack',
+  rarity: 'Ancient',
+  target: 'AnyEnemy',
+  cost: 0,
+  keywords: ['Innate'],
+  base: { damage: 11, weak: 3 },
+  upgrade: (v) => { v.damage = 17; v.weak = 5; },
+  fx: (v) => [dmgFx(v.damage), applyFx('weak', v.weak)],
+  async play({ c, card, target }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, attacker: c.playerCreature, card, target });
+    if (target) await Cmd.applyPower(c, target, 'weak', card.vals.weak!, c.playerCreature, card);
+  },
+});
+
+// Protector: 1-cost (upgrade 0) Ancient Attack. Osty deals 10 (15) + Osty's Max HP damage.
+// Approximation: the Necrobinder's Osty pet is not implemented; the card is inert without it.
+registerCard({
+  id: 'protector',
+  type: 'Attack',
+  rarity: 'Ancient',
+  target: 'AnyEnemy',
+  cost: 1,
+  upgradeCost: 0,
+  base: { damage: 10, increase: 1 },
+  upgrade: (v) => { v.damage += 5; },
+  fx: (v) => [dmgFx(v.damage), { k: 'text', key: 'cardfx.protector' }],
+  async play() {
+    // No Osty in this build: no effect.
+  },
+});
+
+// MeteorShower: 0-cost Ancient Attack (FallingStar transcendent). Deal 14 (21) damage to ALL enemies,
+// apply 2 Weak and 2 Vulnerable to ALL enemies.
+registerCard({
+  id: 'meteor_shower',
+  type: 'Attack',
+  rarity: 'Ancient',
+  target: 'AllEnemies',
+  cost: 0,
+  base: { damage: 14, weak: 2, vulnerable: 2 },
+  upgrade: (v) => { v.damage += 7; },
+  fx: (v) => [dmgFx(v.damage, 1, true), applyFx('weak', v.weak, 'all'), applyFx('vulnerable', v.vulnerable, 'all')],
+  async play({ c, card }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, all: true, attacker: c.playerCreature, card });
+    for (const enemy of c.hittableEnemies()) {
+      await Cmd.applyPower(c, enemy, 'weak', card.vals.weak!, c.playerCreature, card);
+    }
+    for (const enemy of c.hittableEnemies()) {
+      await Cmd.applyPower(c, enemy, 'vulnerable', card.vals.vulnerable!, c.playerCreature, card);
+    }
+  },
+});
+
+// Quadcast: 1-cost (upgrade 0) Ancient Skill (Dualcast transcendent). Evoke the rightmost Orb 4 times.
+// Approximation: Defect's orb system is not implemented; the card is inert without orbs.
+registerCard({
+  id: 'quadcast',
+  type: 'Skill',
+  rarity: 'Ancient',
+  target: 'Self',
+  cost: 1,
+  upgradeCost: 0,
+  base: { repeat: 4 },
+  upgrade: () => {},
+  fx: (v) => [{ k: 'text', key: 'cardfx.quadcast', v: v.repeat }],
+  async play() {
+    // No orbs in this build: no effect.
+  },
+});
+
+// DivineShot: 0-cost Ancient Attack (FoolishShot transcendent). Retain. Deal 40 (50) damage.
+// Approximation: arrows are not implemented, so it simply deals its damage.
+registerCard({
+  id: 'divine_shot',
+  type: 'Attack',
+  rarity: 'Ancient',
+  target: 'AnyEnemy',
+  cost: 0,
+  keywords: ['Retain'],
+  base: { damage: 40 },
+  upgrade: (v) => { v.damage += 10; },
+  fx: (v) => [dmgFx(v.damage)],
+  async play({ c, card, target }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, attacker: c.playerCreature, card, target });
+  },
+});
+
+// Enthralled: 2-cost Curse, Eternal. While in hand, every other card must be played first.
+registerCard({
+  id: 'enthralled',
+  type: 'Curse',
+  rarity: 'Curse',
+  target: 'Self',
+  cost: 2,
+  keywords: ['Eternal'],
+  base: {},
+  fx: () => [{ k: 'text', key: 'cardfx.enthralled' }],
+});
+
+// Folly: Unplayable, Eternal, Innate, Ethereal curse (Preserved Fog).
+registerCard({
+  id: 'folly',
+  type: 'Curse',
+  rarity: 'Curse',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable', 'Eternal', 'Innate', 'Ethereal'],
+  base: {},
+  fx: () => [],
+});
+
+// CurseOfTheBell: Unplayable, Eternal curse (Calling Bell).
+registerCard({
+  id: 'curse_of_the_bell',
+  type: 'Curse',
+  rarity: 'Curse',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable', 'Eternal'],
+  base: {},
+  fx: () => [],
+});
+
+// Soot: Unplayable Status generated by Biiig Hug on shuffle.
+registerCard({
+  id: 'soot',
+  type: 'Status',
+  rarity: 'Status',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable'],
+  base: {},
+  fx: () => [],
+});
