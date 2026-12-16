@@ -98,6 +98,13 @@ export const OFFICIAL_CARDS: Record<string, string> = {
   juggernaut: 'JUGGERNAUT',
   dark_embrace: 'DARK_EMBRACE',
   slimed: 'SLIMED',
+  spore_mind: 'SPORE_MIND',
+  poor_sleep: 'POOR_SLEEP',
+  guilty: 'GUILTY',
+  peck: 'PECK',
+  toric_toughness: 'TORIC_TOUGHNESS',
+  byrdonis_egg: 'BYRDONIS_EGG',
+  byrd_swoop: 'BYRD_SWOOP',
   ascenders_bane: 'ASCENDERS_BANE',
   greed: 'GREED',
   injury: 'INJURY',
@@ -264,9 +271,13 @@ export const OFFICIAL_POWERS: Record<string, string> = {
   enrage: 'ENRAGE_POWER',
   chains_of_binding: 'CHAINS_OF_BINDING_POWER',
   high_voltage: 'HIGH_VOLTAGE_POWER',
+  toric_toughness: 'TORIC_TOUGHNESS_POWER',
 };
 
 export const OFFICIAL_RELICS: Record<string, string> = {
+  sword_of_stone: 'SWORD_OF_STONE',
+  sword_of_jade: 'SWORD_OF_JADE',
+  byrdpip: 'BYRDPIP',
   burning_blood: 'BURNING_BLOOD',
   vajra: 'VAJRA',
   oddly_smooth_stone: 'ODDLY_SMOOTH_STONE',

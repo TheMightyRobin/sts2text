@@ -360,13 +360,12 @@ export class GameApp {
         this.handleReward(run, cmd, raw, arg, parts);
         return;
       case 'rest':
-        this.handleRest(run, cmd, raw);
+        await this.handleRest(run, cmd, raw);
         return;
       case 'shop':
         this.handleShop(run, cmd, parts);
         return;
       case 'treasure':
-      case 'unknown':
         if (cmd === 'next' || cmd === 'enter' || cmd === '') {
           run.leaveRoom();
           this.state.message = '';
@@ -375,6 +374,9 @@ export class GameApp {
           this.error(t('ui.unknownCommand', { cmd: raw }));
           this.refresh();
         }
+        return;
+      case 'event':
+        await this.handleEvent(run, cmd, arg);
         return;
       case 'over':
         if (cmd === 'enter' || cmd === 'start') {
@@ -627,6 +629,53 @@ export class GameApp {
   }
 
   // -------------------------------------------------------------------------
+  // Map-point events (unknown rooms)
+  // -------------------------------------------------------------------------
+  private async handleEvent(run: RunState, cmd: string, arg: string): Promise<void> {
+    const room = run.room;
+    if (!room || room.type !== 'event') return;
+    const scene = room.event;
+    if (scene.finished) {
+      if (cmd === 'next' || cmd === 'enter' || cmd === '') {
+        run.leaveRoom();
+        this.state.message = '';
+        this.state.roomMessage = run.room?.type === 'reward' ? t('reward.title') : '';
+        this.refresh();
+      } else {
+        this.error(t('ui.unknownCommand', { cmd }));
+        this.refresh();
+      }
+      return;
+    }
+    let n = -1;
+    if (/^\d+$/.test(cmd)) n = Number(cmd);
+    else if ((cmd === 'choose' || cmd === 'pick' || cmd === 'c') && /^\d+$/.test(arg)) n = Number(arg);
+    if (n < 1 || n > scene.options.length) {
+      this.error(t('event.pickHint'));
+      this.refresh();
+      return;
+    }
+    const view = scene.options[n - 1]!;
+    if (view.locked) {
+      this.error(t('event.locked'));
+      this.refresh();
+      return;
+    }
+    this.state.message = '';
+    this.state.busy = true;
+    this.refresh();
+    await run.chooseEventOption(n - 1);
+    this.state.busy = false;
+    if (run.room?.type === 'combat') {
+      await run.room.combat.start();
+      this.state.roomMessage = `${t('room.monster')} — ${t(`encounter.${run.room.encounter.id}`)}`;
+    } else if (run.room?.type === 'over') {
+      this.state.roomMessage = '';
+    }
+    this.refresh();
+  }
+
+  // -------------------------------------------------------------------------
   // Map
   // -------------------------------------------------------------------------
   private async handleMap(cmd: string, raw: string): Promise<void> {
@@ -672,8 +721,8 @@ export class GameApp {
       this.state.roomMessage = t('shop.title');
     } else if (room.type === 'treasure') {
       this.state.roomMessage = t('treasure.title');
-    } else if (room.type === 'unknown') {
-      this.state.roomMessage = t('unknown.title');
+    } else if (room.type === 'event') {
+      this.state.roomMessage = '';
     } else if (room.type === 'over') {
       this.state.roomMessage = '';
     }
@@ -934,7 +983,7 @@ export class GameApp {
     this.refresh();
   }
 
-  private handleRest(run: RunState, cmd: string, raw: string): void {
+  private async handleRest(run: RunState, cmd: string, raw: string): Promise<void> {
     const room = run.room;
     if (!room || room.type !== 'rest') return;
     if (cmd === 'rest' || cmd === '1') {
@@ -964,6 +1013,23 @@ export class GameApp {
       // Picker indexes into the full deck list; mark cards that can be upgraded in the renderer.
       this.state.pending = { kind: 'smith' };
       this.info(t('pick.smith'));
+      this.refresh();
+      return;
+    }
+    if (cmd === 'hatch' || cmd === '3') {
+      if (room.rest.used) {
+        this.info(t('rest.hint'));
+        this.refresh();
+        return;
+      }
+      if (!run.canHatchEgg()) {
+        this.error(t('rest.nothing'));
+        this.refresh();
+        return;
+      }
+      await run.restHatch();
+      room.rest.used = true;
+      this.ok(t('rest.hatched'));
       this.refresh();
       return;
     }

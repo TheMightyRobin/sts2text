@@ -20,8 +20,8 @@ export function isPoweredBlock(props: number): boolean {
   return (props & (VP.Move | VP.Unpowered)) === VP.Move;
 }
 
-export type CardType = 'Attack' | 'Skill' | 'Power' | 'Status' | 'Curse';
-export type CardRarity = 'Basic' | 'Common' | 'Uncommon' | 'Rare' | 'Ancient' | 'Status' | 'Curse' | 'Special';
+export type CardType = 'Attack' | 'Skill' | 'Power' | 'Status' | 'Curse' | 'Quest';
+export type CardRarity = 'Basic' | 'Common' | 'Uncommon' | 'Rare' | 'Ancient' | 'Event' | 'Quest' | 'Status' | 'Curse' | 'Special';
 export type TargetType = 'AnyEnemy' | 'AllEnemies' | 'Self' | 'RandomEnemy' | 'AnyAlly';
 export type CardKeyword = 'Exhaust' | 'Ethereal' | 'Eternal' | 'Innate' | 'Retain' | 'Unplayable';
 export type CardTag = 'Strike' | 'Defend';
@@ -79,6 +79,10 @@ export interface CardDef {
   onAutoPostPlay?: (c: any, card: CardInst) => Promise<void> | void;
   /** Fires while this card sits in hand at player turn end (Infection). */
   onTurnEndInHand?: (c: any, card: CardInst) => Promise<void> | void;
+  /** Fires when this card is drawn into the player's hand (Slither-style card hooks). */
+  onDrawn?: (c: any, card: CardInst) => Promise<void> | void;
+  /** Fires after each combat ends, for every copy of this card sitting in the persistent deck (Guilty). */
+  afterCombatEndInDeck?: (run: any, card: CardInst) => Promise<void> | void;
   /** Extra conditions to play (besides cost/energy). Return null when playable, else an i18n reason key. */
   canPlay?: (ctx: PlayCheckCtx) => string | null;
   /** Effective cost override (called with already-resolved cost, after upgrade). */

@@ -12,6 +12,9 @@ import {
   cardText,
   cardTypeIcon,
   costLabel,
+  eventOptionText,
+  eventPageText,
+  eventTitle,
   potionDesc,
   powerDesc,
   relicDesc,
@@ -186,7 +189,7 @@ function drawRoomBar(s: Screen, state: AppState): void {
   else if (room.type === 'rest') title = t('rest.title');
   else if (room.type === 'shop') title = t('shop.title');
   else if (room.type === 'treasure') title = t('treasure.title');
-  else if (room.type === 'unknown') title = t('unknown.title');
+  else if (room.type === 'event') title = eventTitle(room.event.id);
   else if (room.type === 'over') title = room.won ? t('over.victory') : t('over.defeat');
   const p = run.player;
   // potion quick bar on the right (combat and reward rooms)
@@ -785,6 +788,10 @@ function drawRest(s: Screen, state: AppState, x: number, y: number, w: number, h
   s.put(x + 3, cy++, t('rest.rest', { amount }), { fg: used ? C.muted : C.green, bold: !used });
   cy++;
   s.put(x + 3, cy++, t('rest.smith'), { fg: used ? C.muted : C.cyan, bold: !used });
+  if (run.canHatchEgg()) {
+    cy++;
+    s.put(x + 3, cy++, t('rest.hatch'), { fg: used ? C.muted : C.yellow, bold: !used });
+  }
   cy += 2;
   s.put(x + 3, cy++, t('rest.hint'), { fg: C.dim }, x + w - 2);
   s.put(x + 3, y + h - 2, `♥ ${run.player.hp}/${run.player.maxHp}`, { fg: hpColor(run.player.hp, run.player.maxHp) });
@@ -850,6 +857,48 @@ function drawAncient(s: Screen, state: AppState, x: number, y: number, w: number
     cy++;
     putWrapped(relicDesc(opt.relicId), { fg: C.fg }, 4);
     cy++;
+  }
+}
+
+function drawEvent(s: Screen, state: AppState, x: number, y: number, w: number, h: number): void {
+  const run = state.run!;
+  const room = run.room as Extract<RoomState, { type: 'event' }>;
+  const scene = room.event;
+  s.box(x, y, w, h, eventTitle(scene.id), {}, { fg: C.cyan, bold: true });
+  const lx = x + 3;
+  const maxX = x + w - 2;
+  const maxY = y + h - 2;
+  let cy = y + 2;
+  const putWrapped = (text: string, st: any, indent: number) => {
+    for (const raw of text.split('\n')) {
+      if (raw.trim() === '') {
+        cy++;
+        continue;
+      }
+      for (const ln of wrapText(raw, w - 6 - indent)) {
+        if (cy >= maxY) return;
+        s.put(lx + indent, cy++, ln, st, maxX);
+      }
+    }
+  };
+  putWrapped(eventPageText(scene.id, scene.page, scene.vars), { fg: C.fg }, 0);
+  if (scene.options.length > 0) {
+    if (cy < maxY) cy++;
+    for (let i = 0; i < scene.options.length; i++) {
+      if (cy >= maxY) break;
+      const opt = scene.options[i]!;
+      const key = opt.textKey ?? opt.key;
+      const page = opt.textPage ?? scene.page;
+      const label = eventOptionText(scene.id, page, key, 'title', scene.vars) || key;
+      const desc = eventOptionText(scene.id, page, key, 'description', scene.vars);
+      const tone = opt.locked ? C.muted : C.cyan;
+      let cx = s.put(lx, cy, `[${i + 1}] `, { fg: opt.locked ? C.muted : C.gold, bold: true }, maxX);
+      cx = s.put(cx, cy, label, { fg: tone, bold: !opt.locked, dim: !!opt.locked }, maxX);
+      void cx;
+      cy++;
+      if (desc) putWrapped(desc, { fg: opt.locked ? C.muted : C.dim, dim: !!opt.locked }, 4);
+      cy++;
+    }
   }
 }
 
@@ -1103,6 +1152,8 @@ function hintFor(state: AppState): string {
   switch (room.type) {
     case 'ancient':
       return t('event.chooseHint');
+    case 'event':
+      return room.event.finished ? t('over.nextHint') : t('event.pickHint');
     case 'combat': {
       if (room.combat.phase === 'over') return t('ui.busy');
       if (room.combat.phase === 'enemy') return t('ui.busy');
@@ -1119,7 +1170,6 @@ function hintFor(state: AppState): string {
     case 'shop':
       return t('shop.hint');
     case 'treasure':
-    case 'unknown':
       return t('over.nextHint');
     case 'over':
       return t('over.newHint');
@@ -1203,6 +1253,9 @@ function drawRoom(s: Screen, state: AppState, room: RoomState | null, x: number,
     case 'ancient':
       drawAncient(s, state, rx, y, rw, h);
       return;
+    case 'event':
+      drawEvent(s, state, rx, y, rw, h);
+      return;
     case 'combat':
       drawCombat(s, state, x, y, w, h);
       return;
@@ -1222,9 +1275,6 @@ function drawRoom(s: Screen, state: AppState, room: RoomState | null, x: number,
       drawSimpleRoom(s, lines, t('treasure.title'), C.yellow, rx, y, rw, h, t('over.nextHint'));
       return;
     }
-    case 'unknown':
-      drawSimpleRoom(s, [[t('unknown.gold', { amount: room.gold }), C.gold]], t('unknown.title'), C.cyan, rx, y, rw, h, t('over.nextHint'));
-      return;
     case 'over':
       drawOver(s, state, rx, y, rw, h);
       return;

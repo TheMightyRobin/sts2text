@@ -5,3 +5,4 @@ import './monsters';
 import './relics';
 import './potions';
 import './characters';
+import './events_act1';

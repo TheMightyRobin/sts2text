@@ -139,6 +139,7 @@ export function cardFormatCtx(
   set('Attacks', v.attacks);
   set('StrengthLoss', v.strengthLoss);
   set('PlatingPower', v.plating);
+  set('Turns', v.turns);
 
   switch (card.defId) {
     case 'body_slam': {
@@ -197,6 +198,9 @@ export function cardFormatCtx(
       break;
     case 'tear_asunder':
       ctx.CalculatedHits = combat ? 1 + combat.playerHpLossCountThisCombat() : 1;
+      break;
+    case 'guilty':
+      ctx.Combats = Math.max(0, 5 - (((card as any).runtime?.combats as number | undefined) ?? 0));
       break;
     default:
       break;
@@ -268,6 +272,39 @@ export function ancientEpithet(eventId: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Map-point events (official <EVENT_ID>.pages.<PAGE>.* texts)
+// ---------------------------------------------------------------------------
+
+/** Event title from the official text table (falls back to the local dictionary). */
+export function eventTitle(eventId: string): string {
+  const id = eventId.toUpperCase();
+  return officialGet(getLocale(), `${id}.title`) ?? t(`event.${eventId}`);
+}
+
+/** Narrative text for one event page, with the event's display variables substituted. */
+export function eventPageText(eventId: string, page: string, vars: Record<string, unknown> = {}): string {
+  const locale = getLocale();
+  const tpl = officialGet(locale, `${eventId.toUpperCase()}.pages.${page}.description`);
+  if (!tpl) return '';
+  const out = formatOfficial(tpl, vars, { locale, newline: '\n' });
+  return out ?? '';
+}
+
+/** Title or description of an event option on a page. */
+export function eventOptionText(
+  eventId: string,
+  page: string,
+  optionKey: string,
+  field: 'title' | 'description',
+  vars: Record<string, unknown> = {},
+): string {
+  const locale = getLocale();
+  const tpl = officialGet(locale, `${eventId.toUpperCase()}.pages.${page}.options.${optionKey}.${field}`);
+  if (!tpl) return '';
+  return formatOfficial(tpl, vars, { locale, newline: ' ' }) ?? '';
+}
+
+// ---------------------------------------------------------------------------
 // Official power / relic / potion text
 // ---------------------------------------------------------------------------
 
@@ -298,6 +335,8 @@ export function powerDesc(powerId: string, amount: number): string {
  * in src/game/content/relics.ts (keep in sync when values change).
  */
 const RELIC_TEXT_VARS: Record<string, Record<string, number>> = {
+  sword_of_stone: { Elites: 5 },
+  sword_of_jade: { StrengthPower: 3 },
   burning_blood: { Heal: 6 },
   vajra: { StrengthPower: 1 },
   oddly_smooth_stone: { DexterityPower: 1 },

@@ -131,6 +131,25 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   Possess Speed / Withering Presence / Adaptable / Enrage / Painful Stabs / Nemesis / Chains of Binding /
   High Voltage 与状态牌 Burn / Wither（可被 FakeUpgrade 叠加回合末伤害）；引擎新增 `afterAnyDeath` 能力钩子、
   怪物级 `afterAllyDied` 钩子（Queen 随从死亡转阶段）与 0 HP 复活行动（Test Subject 在敌方回合以 RESPAWN_MOVE 复活）。
+- **第一幕地图事件（? 房间）**（逐条移植 `Models/Events/*.cs` 与 `UnknownMapPointOdds`）：
+  - `?` 房间按原版概率轮盘判定：怪物 10% / 精英禁用 / 宝箱 2% / 商店 3% / 其余为事件；未命中的类型按基础概率累加、
+    命中的类型重置（消耗 `UnknownMapPoint` 随机流一次），连续商店或前方全是商店时排除商店。
+  - 事件池按幕打乱（`UnstableShuffle` + UpFront 流）并顺序抽取，跳过未满足 `IsAllowed` 或已见过的事件。
+  - 13 个 Overgrowth 事件：Aroma of Chaos（变化 1 张 / 升级 1 张）、Byrdonis Nest（+7 最大生命 / 取得异鸟之蛋任务牌，
+    可在休息处孵化成异鸟扑击并获得 Byrdpip）、Dense Vegetation（+61~99 金并失去 8 生命 / 休息后战 4 只 Wriggler）、
+    Jungle Maze Adventure（单挑 150±15 金并失去 18 生命 / 合作 50±15 金）、Luminous Choir（删 2 张牌并加入 Spore Mind /
+    付 100~148 金换随机遗物，金币不足显示锁定项）、Morphic Grove（失去全部金币并变化 2 张牌 / +5 最大生命）、
+    Sapphire Seed（回复 9 生命并升级 1 张牌 / 为 1 张牌附魔 Sown）、Sunken Statue（取得石中剑——击败 5 个精英后变为
+    玉中剑每战 +3 力量 / 获得 101~121 金并失去 7 生命）、Tablet of Truth（砸碎 +20 生命 / 连续解读 5 次，每次失去
+    3/6/12/24/(最大生命-1) 点最大生命并升级随机牌，第 5 次升级全部牌）、Unrest Site（回满并得到 Poor Sleep /
+    失去 8 最大生命换随机遗物）、Wellspring（获得 1 瓶随机药水 / 删 1 张牌并加入 Guilty——5 场战斗后自动移除）、
+    Whispering Hollow（付 26~44 金换 2 瓶药水 / 失去 9 生命并变化 1 张牌）、Wood Carvings（把一张基础牌变为 Peck 或
+    Toric Toughness / 为一张牌附魔 Slither）。
+  - 新增事件卡牌 Spore Mind、Poor Sleep、Guilty、Peck、Toric Toughness、Byrdonis Egg、Byrd Swoop（Quest/Event 稀有度，
+    不进随机奖励池）、遗物 Sword of Stone / Sword of Jade / Byrdpip、能力 Toric Toughness、附魔 Sown（每战首次打出
+    +1 能量）与 Slither（抽到时本场战斗费用随机 0~3）；事件文本全部走官方 16 语言页面/选项文案。
+  - 已知近似：Byrdpip 的宠物生物与 EVOLVE 休息处选项未实现（Byrdpip 只计数异鸟扑击打出次数）；Whispering Hollow 的第二瓶
+    药水直接塞入空药水栏；Luminous Choir 的锁定项仅作为不可选项展示。
 - **升阶（A1-A7 已覆盖的部分）**：A1 精英节点更多；A2 初始生命为 80%；A3 战斗金币 ×0.75；A4 药水栏 -1；
   A5 初始牌组加入「进阶之灾」（Eternal/Unplayable/Ethereal，不可移除/变化）；A6 商店删牌 100 金；
   A7 卡牌奖励稀有度概率调整。怪物血量/伤害的 A8/A9 数值已随怪物定义接入（`ToughEnemies`/`DeadlyEnemies`）。
@@ -147,7 +166,9 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   各幕点数按原版抽取（Overgrowth/Underdocks 休息 7±1 与 ? 12±1；Hive 6±1 / ?-1；Glory 5-6 / ?-1；
   A1+ 精英 8 个）。A10 终幕自动挂第二个 Boss 节点；幕列表按 `act_selection` 随机（Overgrowth/Underdocks）。
 - **尚未完成 / 路线图**：
-  - 随机事件房（当前"未知"固定给金币）；
+  - 其余幕的事件池（Underdocks 12 / Hive 10 / Glory 9）与 19 个共享事件；在它们接入前，非 Overgrowth 幕的 `?`
+    事件房临时借用 Overgrowth 事件池；
+  - 幕间推进：击败非最终幕 Boss 后尚未进入下一幕（当前任何 Boss 胜利都直接结算整局）；
   - 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）及其卡池、初始牌组/遗物；
   - 依赖上述内容的涅奥遗物：Kaleidoscope（其他角色卡池）、Lead Paperweight（无色卡池）；Massive Scroll 为
     多人专属（单人永不出现在涅奥选项）；Lava Rock 的 Boss 额外遗物已接入 Boss 奖励；
@@ -167,6 +188,7 @@ src/tui/         screen.ts app.ts render.ts         —— 字符屏幕、状态
 src/main.ts      xterm 接入
 tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts ui.test.ts neow.test.ts
                  ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts act3.test.ts act4.test.ts
+                 events.test.ts
 tools/           extract-official-loc.mjs             —— 从本机游戏 .pck 抽取官方本地化
 ```
 

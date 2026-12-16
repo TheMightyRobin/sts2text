@@ -58,6 +58,8 @@ export interface CardInst {
   costModThisTurn?: number;
   /** Permanent energy-cost increase for the rest of this combat (Frantic Escape). */
   costModCombat?: number;
+  /** Temporary cost override for the rest of this combat (Slither enchantment). */
+  costOverrideCombat?: number;
   /** Enchantment (e.g. 'glam' from Silken Tress). */
   enchant?: string;
   /** Enchantment exhausted for this combat instance (Glam). */
@@ -650,7 +652,15 @@ export class Combat {
       const prevented = this.listeners().some(
         (l) => l.kind === 'power' && l.def.shouldClearBlock && l.owner === this.playerCreature && l.def.shouldClearBlock(this, l.inst, this.playerCreature),
       );
-      if (!prevented) this.playerCreature.block = 0;
+      if (!prevented) {
+        const hadBlock = this.playerCreature.block > 0;
+        this.playerCreature.block = 0;
+        if (hadBlock) {
+          for (const l of this.listeners()) {
+            if (l.kind === 'power' && l.def.afterBlockCleared) await l.def.afterBlockCleared(this, l.inst, this.playerCreature);
+          }
+        }
+      }
     }
 
     // SetupPlayerTurn: energy reset already done; draw 5 (first turn: innates go on top).
@@ -737,7 +747,15 @@ export class Combat {
       const prevented = this.listeners().some(
         (l) => l.kind === 'power' && l.def.shouldClearBlock && l.owner === e && l.def.shouldClearBlock(this, l.inst, e),
       );
-      if (!prevented) e.block = 0;
+      if (!prevented) {
+        const hadBlock = e.block > 0;
+        e.block = 0;
+        if (hadBlock) {
+          for (const l of this.listeners()) {
+            if (l.kind === 'power' && l.def.afterBlockCleared && l.owner === e) await l.def.afterBlockCleared(this, l.inst, e);
+          }
+        }
+      }
     }
     await this.callHook('afterSideTurnStart', 'enemy', enemies);
     if (this.checkWin()) return;
@@ -821,7 +839,7 @@ export class Combat {
 
   effectiveCost(card: CardInst): number {
     const def = getCardDef(card.defId);
-    let cost = card.cost;
+    let cost = card.costOverrideCombat ?? card.cost;
     if (card.freeThisTurn) return 0;
     if (card.costModThisTurn) cost = Math.max(0, cost + card.costModThisTurn);
     if (card.costModCombat) cost = Math.max(0, cost + card.costModCombat);
@@ -885,6 +903,12 @@ export class Combat {
       xValue = spent;
     }
     void spent;
+
+    // Sown enchantment (Sapphire Seed): the first play each combat gains 1 energy, then disables.
+    if (card.enchant === 'sown' && !card.enchantDisabled) {
+      card.enchantDisabled = true;
+      await Cmd.gainEnergy(this, 1);
+    }
 
     const play = { card, target, player: this.playerCreature, playIndex: 0 };
     await this.callHook('beforeCardPlayed', play);
@@ -1377,6 +1401,12 @@ export class Combat {
       card.pile = 'hand';
       drawn.push(card);
       this.addLog('log.draw', { card: cardDisplayName(card) });
+      // Slither enchantment: on draw, override this card's cost for the rest of the combat.
+      if (card.enchant === 'slither') {
+        card.costOverrideCombat = this.rngs.combatEnergyCosts.nextInt(4);
+      }
+      const drawnDef = getCardDef(card.defId);
+      if (drawnDef.onDrawn) await drawnDef.onDrawn(this, card);
       for (const l of this.listeners()) {
         if (l.kind === 'power' && l.def.afterCardDrawn) await l.def.afterCardDrawn(this, l.inst, card, fromHandDraw);
       }

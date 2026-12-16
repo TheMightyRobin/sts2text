@@ -25,6 +25,7 @@ import {
   type PotionInst,
   Cmd,
   VP,
+  unstableShuffle,
 } from './combat';
 import {
   allCards,
@@ -46,6 +47,7 @@ import {
 } from './content/relics';
 import { IRONCLAD_CARD_POOL } from './content/cards';
 import { ACT_META, buildActMap, chooseRunActs, type ActId, type MapData, type MapNode } from './map';
+import { createEventScene, eventPoolFor, getEventDef, makeEventCtx, type EventScene } from './events';
 export type { MapData, MapNode } from './map';
 import { t } from '../i18n';
 
@@ -110,7 +112,7 @@ export type RoomState =
   | { type: 'rest'; rest: RestState }
   | { type: 'shop'; shop: ShopState }
   | { type: 'treasure'; treasure: TreasureState }
-  | { type: 'unknown'; gold: number }
+  | { type: 'event'; event: EventScene }
   | { type: 'over'; won: boolean };
 
 export interface RunLogEntry {
@@ -136,6 +138,14 @@ export class RunState implements RunLike {
   room: RoomState | null = null;
   /** UI bridge injected by the shell so card-selection effects can prompt the player. */
   ui?: CombatUi;
+  /** Shuffled event pool for the current act (RunState._eventSequence). */
+  private eventSequence: string[] = [];
+  private eventsVisited = 0;
+  private visitedEventIds = new Set<string>();
+  /** UnknownMapPointOdds running odds (base: Monster 10%, Elite disabled, Treasure 2%, Shop 3%). */
+  private unknownOdds = { monster: Math.fround(0.1), elite: -1, treasure: Math.fround(0.02), shop: Math.fround(0.03) };
+  private previousNodeWasShop = false;
+  private monsterFightsThisAct = 0;
   log: RunLogEntry[] = [];
   stats = { combatsWon: 0, turns: 0, cardsPlayed: 0, damageDealt: 0, elitesKilled: 0 };
 
@@ -176,6 +186,7 @@ export class RunState implements RunLike {
       maxPotionSlots: this.ascension >= 4 ? 2 : 3, // TightBelt (A4) removes one potion slot
     };
     this.map = this.buildActMap();
+    this.eventSequence = this.buildEventSequence();
     // Every run opens with the Ancient event (Neow) before the map.
     this.room = this.createNeowEvent();
   }
@@ -294,7 +305,8 @@ export class RunState implements RunLike {
   }
 
   canTransformCard(card: CardInst): boolean {
-    return !(getCardDef(card.defId).keywords ?? []).includes('Eternal');
+    const def = getCardDef(card.defId);
+    return def.type !== 'Quest' && !(def.keywords ?? []).includes('Eternal');
   }
 
   removeCardFromDeck(card: CardInst): boolean {
@@ -310,7 +322,7 @@ export class RunState implements RunLike {
    * Common/Uncommon/Rare for regular cards (Status/Curse keep the whole pool) and excludes
    * the original card.
    */
-  transformCardInDeck(card: CardInst): boolean {
+  transformCardInDeck(card: CardInst, rng?: Rng): boolean {
     if (!this.canTransformCard(card)) return false;
     const idx = this.player.deck.findIndex((c) => c.uid === card.uid);
     if (idx < 0) return false;
@@ -323,7 +335,7 @@ export class RunState implements RunLike {
         return !d.multiplayerOnly && (r === 'Common' || r === 'Uncommon' || r === 'Rare');
       });
     }
-    const nextId = this.playerRng.transformations.nextItem(pool);
+    const nextId = (rng ?? this.playerRng.transformations).nextItem(pool);
     if (!nextId) return false;
     this.player.deck.splice(idx, 1);
     this.player.deck.splice(idx, 0, makeCard(nextId, false));
@@ -410,6 +422,7 @@ export class RunState implements RunLike {
       const boots = this.relicInst('winged_boots');
       if (boots && boots.counter < 3) boots.counter++;
     }
+    this.previousNodeWasShop = this.current?.type === 'shop';
     node.visited = true;
     this.current = node;
     this.mapCoord = { col: node.col, row: node.row };
@@ -425,11 +438,182 @@ export class RunState implements RunLike {
     } else if (node.type === 'treasure') {
       this.room = { type: 'treasure', treasure: this.createTreasure() };
     } else {
-      const gold = this.rngSet.upFront.nextIntRange(12, 26);
-      this.player.gold += gold;
-      this.room = { type: 'unknown', gold };
+      // Unknown map point: UnknownMapPointOdds.Roll decides between an event, a monster fight,
+      // a treasure room or a shop; the event pool is consumed in shuffled order.
+      const resolved = this.rollUnknownRoom(node);
+      if (resolved === 'monster') this.room = this.createCombatRoom('monster');
+      else if (resolved === 'elite') this.room = this.createCombatRoom('elite');
+      else if (resolved === 'treasure') this.room = { type: 'treasure', treasure: this.createTreasure() };
+      else if (resolved === 'shop') this.room = { type: 'shop', shop: this.createShop() };
+      else this.room = this.createEventRoom();
     }
     return this.room;
+  }
+
+  // -------------------------------------------------------------------------
+  // Map-point events (stsj2 unknown rooms)
+  // -------------------------------------------------------------------------
+
+  /** Shuffle the act's event pool with the UpFront stream (RunState.GenerateActRooms). */
+  private buildEventSequence(): string[] {
+    // Acts whose own event roster has not been ported yet borrow the Overgrowth pool so that
+    // "?" rooms still resolve to real events instead of failing.
+    let pool = eventPoolFor(this.actId);
+    if (pool.length === 0) pool = eventPoolFor('overgrowth');
+    return unstableShuffle([...pool], this.rngSet.upFront);
+  }
+
+  /**
+   * UnknownMapPointOdds.Roll: float roll over Monster → Elite → Treasure → Shop with the
+   * remaining probability going to an event. Unrolled allowed types grow by their base odds,
+   * the rolled type resets to base. Shops are excluded after a shop or before a shop-only row.
+   */
+  private rollUnknownRoom(node: MapNode): 'monster' | 'elite' | 'treasure' | 'shop' | 'event' {
+    const rng = this.rngSet.unknownMapPoint;
+    const children = node.children.map((id) => this.node(id));
+    const preventShop =
+      this.previousNodeWasShop || (children.length > 0 && children.every((c) => c.type === 'shop'));
+    const base = { monster: Math.fround(0.1), elite: -1, treasure: Math.fround(0.02), shop: Math.fround(0.03) };
+    const order: ('monster' | 'elite' | 'treasure' | 'shop')[] = ['monster', 'elite', 'treasure', 'shop'];
+    const allowed = (ty: string) => !(ty === 'shop' && preventShop);
+    const roll = rng.nextFloat();
+    let result: 'monster' | 'elite' | 'treasure' | 'shop' | 'event' = 'event';
+    let cumulative = 0;
+    for (const ty of order) {
+      const odds = this.unknownOdds[ty];
+      if (allowed(ty) && !(odds < 0)) {
+        cumulative = Math.fround(cumulative + odds);
+        if (roll <= cumulative) {
+          result = ty;
+          break;
+        }
+      }
+    }
+    for (const ty of order) {
+      if (result === ty) this.unknownOdds[ty] = base[ty];
+      else if (allowed(ty)) this.unknownOdds[ty] = Math.fround(this.unknownOdds[ty] + base[ty]);
+    }
+    return result;
+  }
+
+  /** RunState.PullNextEvent: next event in shuffled order that is allowed and not yet seen. */
+  private pullNextEvent(): string {
+    const seq = this.eventSequence;
+    if (seq.length === 0) throw new Error(`no events registered for act ${this.actId}`);
+    for (let i = 0; i < seq.length; i++, this.eventsVisited++) {
+      const id = seq[this.eventsVisited % seq.length]!;
+      const def = getEventDef(id);
+      if (this.visitedEventIds.has(id)) continue;
+      if (def.isAllowed && !def.isAllowed(this)) continue;
+      this.visitedEventIds.add(id);
+      this.eventsVisited++;
+      return id;
+    }
+    // Fallback: allow a repeated event once every unique candidate was rejected.
+    const id = seq[this.eventsVisited % seq.length]!;
+    this.visitedEventIds.add(id);
+    this.eventsVisited++;
+    return id;
+  }
+
+  private createEventRoom(): Extract<RoomState, { type: 'event' }> {
+    const id = this.pullNextEvent();
+    return { type: 'event', event: createEventScene(this, id) };
+  }
+
+  /**
+   * Choose an event option by index. Returns false when the room is not an active event or
+   * the option is locked. Handlers may open a reward room or start a forced combat.
+   */
+  async chooseEventOption(index: number): Promise<boolean> {
+    const room = this.room;
+    if (!room || room.type !== 'event') return false;
+    const scene = room.event;
+    if (scene.finished) return false;
+    const view = scene.options[index];
+    if (!view || view.locked) return false;
+    const ctx = makeEventCtx(this, scene);
+    const opts = getEventDef(scene.id).options(ctx);
+    const opt = opts.find((o) => o.key === view.key && o.run);
+    if (!opt || !opt.run) return false;
+    await opt.run(ctx);
+    return true;
+  }
+
+  /** Forced event combat: builds a monster-room fight from a fixed spawn list. */
+  startEventCombat(build: () => { id: string; props?: Record<string, any>; slot?: string | null }[]): void {
+    const enc: EncounterDef = {
+      id: 'event_forced',
+      nameKey: 'encounter.event_forced',
+      act: this.actId,
+      weak: false,
+      kind: 'monster',
+      build,
+    };
+    const combat = new Combat(this, { encounterName: enc.id, roomType: 'monster', ui: this.ui });
+    for (const m of build()) combat.addEnemy(m.id, m.props ?? {}, m.slot ?? null);
+    this.room = { type: 'combat', combat, encounter: enc };
+  }
+
+  // -------------------------------------------------------------------------
+  // Player resources touched by events
+  // -------------------------------------------------------------------------
+
+  gainGold(amount: number): void {
+    const n = Math.max(0, Math.trunc(amount));
+    this.player.gold += n;
+    this.addLog('run.gainedGold', { amount: n });
+  }
+
+  loseGold(amount: number): void {
+    const n = Math.min(this.player.gold, Math.max(0, Math.trunc(amount)));
+    this.player.gold -= n;
+    this.addLog('run.lostGold', { amount: n });
+  }
+
+  /** Lose HP outside combat (event HP loss; can end the run). */
+  damagePlayer(amount: number): void {
+    const n = Math.max(0, Math.trunc(amount));
+    this.player.hp = Math.max(0, this.player.hp - n);
+    this.addLog('run.lostHp', { amount: n });
+    if (this.player.hp <= 0) this.room = { type: 'over', won: false };
+  }
+
+  healPlayer(amount: number): void {
+    const n = Math.max(0, Math.trunc(amount));
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + n);
+  }
+
+  isOver(): boolean {
+    return this.room?.type === 'over';
+  }
+
+  /** True when the general relic pool still has an unowned relic available. */
+  hasUnclaimedRelic(): boolean {
+    return RELIC_POOL.some((id) => !this.player.relics.some((r) => r.defId === id));
+  }
+
+  /** RelicFactory.PullNextRelicFromFront(player, rng): rarity roll then pick an unowned relic. */
+  pullNextRelic(rng: Rng): string | null {
+    const candidates = RELIC_POOL.filter((id) => !this.player.relics.some((r) => r.defId === id));
+    if (candidates.length === 0) return null;
+    rng.nextFloat(); // RollRarity (every relic in RELIC_POOL is Common in this build)
+    return rng.nextItem(candidates) ?? null;
+  }
+
+  /** PotionReward.Populate for events: one draw from PlayerRng.Rewards over the potion pool. */
+  rollPotionReward(): string | null {
+    return this.playerRng.rewards.nextItem(POTION_POOL) ?? null;
+  }
+
+  /** Replace a deck card in place with a fresh card of another type (CardCmd.TransformTo). */
+  replaceCardInDeck(card: CardInst, newDefId: string): CardInst | null {
+    if (!this.canTransformCard(card)) return null;
+    const idx = this.player.deck.findIndex((c) => c.uid === card.uid);
+    if (idx < 0) return null;
+    const next = makeCard(newDefId, false);
+    this.player.deck.splice(idx, 1, next);
+    return next;
   }
 
   // -------------------------------------------------------------------------
@@ -453,9 +637,8 @@ export class RunState implements RunLike {
       const weakPool = poolFor('monster', true);
       const normalPool = poolFor('monster', false);
       // ActModel.NumberOfWeakEncounters: the first N monster fights of the act are weak encounters.
-      let monsterFights = 0;
-      for (const n of this.map.nodes) if (n.visited && n.type === 'monster') monsterFights++;
-      const pool = monsterFights < ACT_META[act].weakEncounters ? weakPool : normalPool;
+      const pool = this.monsterFightsThisAct < ACT_META[act].weakEncounters ? weakPool : normalPool;
+      this.monsterFightsThisAct++;
       const picked = this.rngSet.upFront.nextItem(pool);
       if (!picked) throw new Error(`no ${act} monster encounters registered`);
       return picked;
@@ -490,6 +673,11 @@ export class RunState implements RunLike {
     for (const r of this.player.relics) {
       const def = getRelicDef(r.defId);
       if (def?.onCombatEnd) def.onCombatEnd(this, r, combat.won);
+    }
+    // Card after-combat hooks for cards sitting in the persistent deck (Guilty).
+    for (const card of [...this.player.deck]) {
+      const def = getCardDef(card.defId);
+      if (def.afterCombatEndInDeck) def.afterCombatEndInDeck(this, card);
     }
     if (!combat.won) {
       this.room = { type: 'over', won: false };
@@ -751,8 +939,18 @@ export class RunState implements RunLike {
     if (room && room.type === 'reward') room.reward.cardTaken = true;
   }
 
-  /** Leave the current non-combat room (reward / rest / shop / treasure / unknown). */
+  /** Leave the current non-combat room (reward / rest / shop / treasure / event). */
   leaveRoom(): void {
+    const room = this.room;
+    // Events that grant a potion reward (Wellspring, Whispering Hollow) open a reward room
+    // once the player leaves the narrative page.
+    if (room && room.type === 'event') {
+      const potionId = room.event.data?.rewardPotion as string | undefined;
+      if (potionId) {
+        this.openRewardRoom({ cardChoices: null, potionId, roomType: 'unknown' });
+        return;
+      }
+    }
     this.room = null;
   }
 
@@ -773,6 +971,26 @@ export class RunState implements RunLike {
       if (def?.onRest) def.onRest(this, r);
     }
     return healed;
+  }
+
+  /** True when a Byrdonis Egg sits in the deck and can be hatched at a rest site. */
+  canHatchEgg(): boolean {
+    return this.player.deck.some((c) => c.defId === 'byrdonis_egg');
+  }
+
+  /**
+   * RestSiteDecision.Hatch: obtain Byrdpip, which turns every Byrdonis Egg in the deck into
+   * a Byrd Swoop (Byrdpip.AfterObtained). The pet creature/EVOLVE are not modeled here.
+   */
+  async restHatch(): Promise<boolean> {
+    if (!this.canHatchEgg()) return false;
+    const eggs = this.player.deck.filter((c) => c.defId === 'byrdonis_egg');
+    for (const egg of eggs) {
+      const idx = this.player.deck.findIndex((c) => c.uid === egg.uid);
+      if (idx >= 0) this.player.deck.splice(idx, 1, makeCard('byrd_swoop', false));
+    }
+    await this.obtainRelic('byrdpip');
+    return true;
   }
 
   restUpgrade(cardUid: number): boolean {

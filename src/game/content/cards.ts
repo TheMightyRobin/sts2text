@@ -1839,3 +1839,114 @@ export const IRONCLAD_CARD_POOL: string[] = [
 
 /** Multiplayer-only card ids (never in single-player rewards / generation / transforms). */
 export const MULTIPLAYER_CARD_IDS: string[] = ['blaze', 'demonic_shield', 'midnight', 'outrage', 'tank'];
+
+// ---------------------------------------------------------------------------
+// Event / Quest cards (Models/Events: LuminousChoir, UnrestSite, Wellspring,
+// WoodCarvings, ByrdonisNest). Event cards never enter random reward pools.
+// ---------------------------------------------------------------------------
+
+// SporeMind: 1-cost Exhaust curse added by Luminous Choir.
+registerCard({
+  id: 'spore_mind',
+  type: 'Curse',
+  rarity: 'Curse',
+  target: 'Self',
+  cost: 1,
+  keywords: ['Exhaust'],
+  base: {},
+  fx: () => [],
+});
+
+// PoorSleep: Unplayable + Retain curse added by Unrest Site.
+registerCard({
+  id: 'poor_sleep',
+  type: 'Curse',
+  rarity: 'Curse',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable', 'Retain'],
+  base: {},
+  fx: () => [],
+});
+
+// Guilty: Unplayable curse added by Wellspring; removed from the deck after 5 combats.
+registerCard({
+  id: 'guilty',
+  type: 'Curse',
+  rarity: 'Curse',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable'],
+  base: {},
+  fx: () => [],
+  afterCombatEndInDeck(run, card) {
+    const done = (card.runtime!.combats ?? 0) + 1;
+    card.runtime!.combats = done;
+    if (done >= 5) run.removeCardFromDeck(card);
+  },
+});
+
+// Peck: 1-cost Attack, deal 2 damage 3 times (upgraded: 4 times). Event rarity.
+registerCard({
+  id: 'peck',
+  type: 'Attack',
+  rarity: 'Event',
+  target: 'AnyEnemy',
+  cost: 1,
+  base: { damage: 2, repeat: 3 },
+  upgrade: (v) => { v.repeat += 1; },
+  fx: (v) => [dmgFx(v.damage, v.repeat)],
+  async play({ c, card, target }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, hits: card.vals.repeat!, attacker: c.playerCreature, card, target });
+  },
+});
+
+// ToricToughness: 2-cost Skill, gain 5 (7) Block; gain the stored Block at the start of the
+// next 2 turns (ToricToughnessPower).
+registerCard({
+  id: 'toric_toughness',
+  type: 'Skill',
+  rarity: 'Event',
+  target: 'Self',
+  cost: 2,
+  gainsBlock: true,
+  base: { block: 5, turns: 2 },
+  upgrade: (v) => { v.block = 7; },
+  fx: (v) => [blkFx(v.block), { k: 'text', key: 'cardfx.toricToughness', v: v.turns }],
+  async play({ c, card }) {
+    const actual = await Cmd.gainBlock(c, c.playerCreature, card.vals.block!, M, card);
+    await Cmd.applyPower(c, c.playerCreature, 'toric_toughness', card.vals.turns!, c.playerCreature, card);
+    const pw = c.playerCreature.powers.find((p: any) => p.defId === 'toric_toughness');
+    if (pw) {
+      pw.data = pw.data ?? {};
+      pw.data.stored = (pw.data.stored ?? 0) + actual;
+    }
+  },
+});
+
+// ByrdonisEgg: unplayable Quest card; can be hatched at a Rest Site.
+registerCard({
+  id: 'byrdonis_egg',
+  type: 'Quest',
+  rarity: 'Quest',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable'],
+  base: {},
+  fx: () => [],
+});
+
+// ByrdSwoop: 0-cost Attack, deal 14 damage (upgraded: 18). Granted by hatching the egg.
+registerCard({
+  id: 'byrd_swoop',
+  type: 'Attack',
+  rarity: 'Event',
+  target: 'AnyEnemy',
+  cost: 0,
+  base: { damage: 14 },
+  upgrade: (v) => { v.damage += 4; },
+  fx: (v) => [dmgFx(v.damage)],
+  async play({ c, card, target }) {
+    await Cmd.attack(c, { damage: card.vals.damage!, attacker: c.playerCreature, card, target });
+  },
+});

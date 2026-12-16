@@ -342,6 +342,42 @@ registerRelic({
   },
 });
 
+// ---------------------------------------------------------------------------
+// Event relics (Sword of Stone / Sword of Jade / Byrdpip)
+// ---------------------------------------------------------------------------
+
+registerRelic({
+  id: 'sword_of_stone',
+  // SwordOfStone.AfterCombatVictory: after 5 elite victories, transform into Sword of Jade.
+  onCombatEnd(run, r, won) {
+    if (!won) return;
+    const room = run.room;
+    if (!room || room.type !== 'combat' || room.combat.roomType !== 'elite') return;
+    r.counter++;
+    if (r.counter < 5) return;
+    const idx = run.player.relics.findIndex((x: any) => x.defId === 'sword_of_stone');
+    if (idx >= 0) run.player.relics[idx] = { defId: 'sword_of_jade', counter: 0 };
+  },
+});
+
+registerRelic({
+  id: 'sword_of_jade',
+  // SwordOfJade.AfterRoomEntered(CombatRoom): gain 3 Strength at the start of each combat.
+  async onCombatStart(c) {
+    await Cmd.applyPower(c, c.playerCreature, 'strength', 3, c.playerCreature);
+  },
+});
+
+registerRelic({
+  id: 'byrdpip',
+  // Byrdpip: counts ByrdSwoop plays up to 6 (approximation: the pet creature summon and
+  // the EVOLVE rest-site option are not modeled in this build).
+  afterCardPlayed(c, r, play) {
+    if (play?.card?.defId !== 'byrd_swoop') return;
+    if (r.counter < 6) r.counter++;
+  },
+});
+
 /** General relic pool used by combat rewards, shops, treasure and capsule relics. */
 export const RELIC_POOL: string[] = ['vajra', 'oddly_smooth_stone', 'anchor', 'blood_vial'];
 

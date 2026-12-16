@@ -14,7 +14,7 @@
 
 class Unresolved extends Error {}
 
-const BB_TAG = /\[\/?(?:gold|blue|green|purple|red)\]/gi;
+const BB_TAG = /\[\/?(?:gold|blue|green|purple|red|orange|aqua|rainbow|sine|jitter|b|i|u|s|center|speed|wave|shake|pulse)\]/gi;
 
 export function stripMarkup(s: string): string {
   return s.replace(BB_TAG, '');

@@ -1663,3 +1663,18 @@ registerPower({
     }
   },
 });
+
+// ToricToughnessPower: when the owner's block is cleared, re-gain the stored Block
+// (Unpowered) and lose one turn of the stored charge.
+registerPower({
+  id: 'toric_toughness',
+  type: 'Buff',
+  stack: 'counter',
+  async afterBlockCleared(c, p, creature) {
+    if (creature !== p.owner) return;
+    const stored = (p.data?.stored as number | undefined) ?? 0;
+    await Cmd.gainBlock(c, p.owner, stored, VP.Unpowered, null);
+    p.amount -= 1;
+    if (p.amount <= 0) c.removePower(p);
+  },
+});

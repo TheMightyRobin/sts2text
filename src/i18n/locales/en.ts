@@ -173,6 +173,9 @@ const en = {
   'log.enemyAddsCards': '{n} {card} cards were added to your discard pile.',
   'log.playCard': 'Played {card}.',
   'run.healed': 'Healed {amount} HP.',
+  'run.gainedGold': 'Gained {amount} Gold.',
+  'run.lostGold': 'Lost {amount} Gold.',
+  'run.lostHp': 'Lost {amount} HP.',
 
   // ---- rewards ----
   'reward.title': 'Victory!  Rewards',
@@ -199,6 +202,9 @@ const en = {
   'rest.noHeal': 'You are already at full HP.',
   'rest.upgraded': 'Upgraded {card}!',
   'rest.nothing': 'Nothing to upgrade.',
+  'rest.hatch': '[3] Hatch — hatch the Byrdonis Egg',
+  'rest.hatched': 'The egg hatches into a Byrd Swoop!',
+  'cardfx.toricToughness': 'Gain the stored Block at the start of the next {v} turns.',
 
   // ---- shop ----
   'shop.title': 'Merchant',
@@ -238,6 +244,14 @@ const en = {
   'event.blessing': 'Blessing',
   'event.cursed': 'Curse',
   'event.chooseHint': 'Type 1-3 to choose a blessing.',
+  'event.pickHint': 'Type an option number.',
+  'event.locked': 'That option is locked.',
+  'event.title': 'Event',
+  'enchant.sown': 'Sown',
+  'enchant.slither': 'Slither',
+  'enchant.glam': 'Glam',
+  'pick.enchant': 'Choose a card to enchant',
+  'encounter.event_forced': 'Ambush',
   'pick.headbutt': 'Choose a card to put on top of your draw pile',
   'pick.smith': 'Choose a card to upgrade',
   'pick.remove': 'Choose a card to remove',
