@@ -28,6 +28,7 @@ const pl = {
   'char.desc.locked': 'Jeszcze niedostępny w tej alfie.',
 
   'map.title': 'Mapa — Akt 1: Overgrowth',
+  'map.actTitle': 'Mapa — Akt {act}: {name}',
   'map.legend': 'M Walka   E Elita   ? Nieznane   $ Sklep   R Odpoczynek   T Skarb   B Boss   @ Ty',
   'map.choose': 'Wybierz następny pokój (wpisz jego numer):',
   'map.noMoves': 'Brak dostępnych ruchów.',

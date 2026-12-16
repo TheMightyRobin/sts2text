@@ -29,6 +29,7 @@ const id = {
   'char.desc.locked': 'Belum tersedia di versi alpha ini.',
 
   'map.title': 'Peta — Babak 1: Overgrowth',
+  'map.actTitle': 'Peta — Babak {act}: {name}',
   'map.legend': 'M Tempur   E Elite   ? Tak Dikenal   $ Toko   R Istirahat   T Harta   B Bos   @ Kamu',
   'map.choose': 'Pilih ruangan berikutnya (ketik nomornya):',
   'map.noMoves': 'Tidak ada ruangan yang bisa dituju.',

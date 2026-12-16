@@ -33,10 +33,12 @@ const en = {
 
   // ---- map / rooms ----
   'map.title': 'Map — Act 1: Overgrowth',
+  'map.actTitle': 'Map — Act {act}: {name}',
   'map.legend': 'M Combat   E Elite   ? Unknown   $ Shop   R Rest   T Treasure   B Boss   @ You',
   'map.choose': 'Choose the next room (type its number):',
   'map.noMoves': 'No moves available.',
   'map.floor': 'Floor {floor}',
+  'act.entered': 'Entered Act {act}: {name}.',
   'room.monster': 'Combat',
   'room.elite': 'Elite',
   'room.boss': 'Boss',
@@ -229,6 +231,7 @@ const en = {
   'over.victory': 'VICTORY!',
   'over.defeat': 'YOU DIED',
   'over.victorySub': 'You conquered Act 1: Overgrowth.',
+  'over.victoryRun': 'You conquered the Spire.',
   'over.defeatSub': 'The Spire claims another soul.',
   'over.stats': 'Floor {floor} · Combats won {combats} · Turns {turns} · Gold {gold}',
   'over.newHint': 'Type `new` to start another run.',

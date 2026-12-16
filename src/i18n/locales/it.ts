@@ -28,6 +28,7 @@ const it = {
   'char.desc.locked': 'Non ancora giocabile in questa alpha.',
 
   'map.title': 'Mappa — Atto 1: Overgrowth',
+  'map.actTitle': 'Mappa — Atto {act}: {name}',
   'map.legend': 'M Combattimento   E Elite   ? Sconosciuto   $ Negozio   R Riposo   T Tesoro   B Boss   @ Tu',
   'map.choose': 'Scegli la prossima stanza (digita il suo numero):',
   'map.noMoves': 'Nessuna mossa disponibile.',

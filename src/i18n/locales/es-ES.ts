@@ -28,6 +28,7 @@ const esES = {
   'char.desc.locked': 'Aún no jugable en esta alfa.',
 
   'map.title': 'Mapa — Acto 1: Overgrowth',
+  'map.actTitle': 'Mapa — Acto {act}: {name}',
   'map.legend': 'M Combate   E Élite   ? Desconocido   $ Tienda   R Descanso   T Tesoro   B Jefe   @ Tú',
   'map.choose': 'Elige la siguiente sala (escribe su número):',
   'map.noMoves': 'No hay movimientos disponibles.',

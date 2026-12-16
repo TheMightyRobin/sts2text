@@ -150,6 +150,12 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
     +1 能量）与 Slither（抽到时本场战斗费用随机 0~3）；事件文本全部走官方 16 语言页面/选项文案。
   - 已知近似：Byrdpip 的宠物生物与 EVOLVE 休息处选项未实现（Byrdpip 只计数异鸟扑击打出次数）；Whispering Hollow 的第二瓶
     药水直接塞入空药水栏；Luminous Choir 的锁定项仅作为不可选项展示。
+- **幕间推进**：击败非最终幕 Boss 后开启 Boss 奖励房，离开奖励房时进入下一幕（`RunState.AdvanceToNextAct`）：
+  保留生命/最大生命/金币/牌组/遗物/药水，清空当前节点、已见事件、`UnknownMapPoint` 概率、弱遭遇计数与 Boss 抽取，
+  按新幕生成地图、事件池与遭遇池，并回到地图界面。A10 终幕仍保持双 Boss：第一个 Boss 奖励后不换幕，第二个 Boss 节点
+  紧随其后；击败最终幕 Boss 才结算整局胜利。地图标题与界面提示改为按当前幕显示官方幕名（密林/暗港/巢穴/荣耀，
+  16 语言取自 `OVERGROWTH/UNDERDOCKS/HIVE/GLORY.title`）。已知暂缺：新幕起点的其他先古之民事件（Orobas / Pael /
+  Tezcatara / Darv / Nonupeipe / Tanx / Vakuu）尚未移植，进入下一幕时直接到地图而暂不触发先古之民。
 - **升阶（A1-A7 已覆盖的部分）**：A1 精英节点更多；A2 初始生命为 80%；A3 战斗金币 ×0.75；A4 药水栏 -1；
   A5 初始牌组加入「进阶之灾」（Eternal/Unplayable/Ethereal，不可移除/变化）；A6 商店删牌 100 金；
   A7 卡牌奖励稀有度概率调整。怪物血量/伤害的 A8/A9 数值已随怪物定义接入（`ToughEnemies`/`DeadlyEnemies`）。
@@ -168,7 +174,8 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
 - **尚未完成 / 路线图**：
   - 其余幕的事件池（Underdocks 12 / Hive 10 / Glory 9）与 19 个共享事件；在它们接入前，非 Overgrowth 幕的 `?`
     事件房临时借用 Overgrowth 事件池；
-  - 幕间推进：击败非最终幕 Boss 后尚未进入下一幕（当前任何 Boss 胜利都直接结算整局）；
+  - 每幕起点的其他先古之民事件（Hive：Orobas / Pael / Tezcatara；Glory：Nonupeipe / Tanx / Vakuu；共享：Darv）
+    及其遗物池尚未移植；当前击败 Boss 进入下一幕时直接到地图，不触发先古之民；
   - 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）及其卡池、初始牌组/遗物；
   - 依赖上述内容的涅奥遗物：Kaleidoscope（其他角色卡池）、Lead Paperweight（无色卡池）；Massive Scroll 为
     多人专属（单人永不出现在涅奥选项）；Lava Rock 的 Boss 额外遗物已接入 Boss 奖励；
@@ -188,7 +195,7 @@ src/tui/         screen.ts app.ts render.ts         —— 字符屏幕、状态
 src/main.ts      xterm 接入
 tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts ui.test.ts neow.test.ts
                  ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts act3.test.ts act4.test.ts
-                 events.test.ts
+                 events.test.ts acts.test.ts
 tools/           extract-official-loc.mjs             —— 从本机游戏 .pck 抽取官方本地化
 ```
 

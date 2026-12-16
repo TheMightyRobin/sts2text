@@ -28,6 +28,7 @@ const ptBR = {
   'char.desc.locked': 'Ainda não jogável nesta alfa.',
 
   'map.title': 'Mapa — Ato 1: Overgrowth',
+  'map.actTitle': 'Mapa — Ato {act}: {name}',
   'map.legend': 'M Combate   E Elite   ? Desconhecido   $ Loja   R Descanso   T Tesouro   B Chefe   @ Você',
   'map.choose': 'Escolha a próxima sala (digite o número):',
   'map.noMoves': 'Nenhum movimento disponível.',

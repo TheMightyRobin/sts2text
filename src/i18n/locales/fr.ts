@@ -28,6 +28,7 @@ const fr = {
   'char.desc.locked': 'Pas encore jouable dans cette alpha.',
 
   'map.title': 'Carte — Acte 1 : Overgrowth',
+  'map.actTitle': 'Carte — Acte {act} : {name}',
   'map.legend': 'M Combat   E Élite   ? Inconnu   $ Boutique   R Repos   T Trésor   B Boss   @ Vous',
   'map.choose': 'Choisissez la pièce suivante (tapez son numéro) :',
   'map.noMoves': 'Aucun déplacement disponible.',

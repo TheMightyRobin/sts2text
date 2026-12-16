@@ -514,6 +514,13 @@ export const OFFICIAL_ENCOUNTERS: Record<string, string> = {
   turret_operator_weak: 'TURRET_OPERATOR_WEAK',
 };
 
+export const OFFICIAL_ACTS: Record<string, string> = {
+  overgrowth: 'OVERGROWTH',
+  underdocks: 'UNDERDOCKS',
+  hive: 'HIVE',
+  glory: 'GLORY',
+};
+
 export const OFFICIAL_KEYWORDS: Record<string, string> = {
   Exhaust: 'EXHAUST',
   Ethereal: 'ETHEREAL',
@@ -543,5 +550,6 @@ export function contentOverlay(locale: string): Record<string, string> {
   for (const [id, key] of Object.entries(OFFICIAL_MONSTERS)) put(`monster.${id}`, key, 'name');
   for (const [id, key] of Object.entries(OFFICIAL_ENCOUNTERS)) put(`encounter.${id}`, key, 'title');
   for (const [kw, key] of Object.entries(OFFICIAL_KEYWORDS)) put(`kw.${kw}`, key, 'title');
+  for (const [id, key] of Object.entries(OFFICIAL_ACTS)) put(`act.${id}`, key, 'title');
   return out;
 }

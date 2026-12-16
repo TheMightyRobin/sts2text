@@ -28,6 +28,7 @@ const ko = {
   'char.desc.locked': '이 알파 버전에서는 아직 플레이할 수 없습니다.',
 
   'map.title': '지도 — 1막: 오버그로스',
+  'map.actTitle': '지도 — {act}막: {name}',
   'map.legend': 'M 전투   E 정예   ? 미지   $ 상점   R 휴식   T 보물   B 보스   @ 나',
   'map.choose': '다음 방을 선택하세요 (번호 입력):',
   'map.noMoves': '이동할 수 있는 방이 없습니다.',

@@ -28,6 +28,7 @@ const tr = {
   'char.desc.locked': 'Bu alfa sürümünde henüz oynanamaz.',
 
   'map.title': 'Harita — 1. Perde: Overgrowth',
+  'map.actTitle': 'Harita — {act}. Perde: {name}',
   'map.legend': 'M Savaş   E Seçkin   ? Bilinmeyen   $ Dükkan   R Dinlenme   T Hazine   B Patron   @ Sen',
   'map.choose': 'Sonraki odayı seçin (numarasını yazın):',
   'map.noMoves': 'Kullanılabilir hamle yok.',

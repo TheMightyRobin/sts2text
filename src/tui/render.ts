@@ -39,6 +39,11 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+/** Localized "Map — Act N: <name>" header for the current act. */
+function mapTitle(run: RunState): string {
+  return t('map.actTitle', { act: run.actIndex + 1, name: t(`act.${run.actId}`) });
+}
+
 function hpColor(hp: number, max: number): string {
   const r = max > 0 ? hp / max : 0;
   return r > 0.5 ? C.hpHigh : r > 0.25 ? C.hpMid : C.hpLow;
@@ -176,7 +181,7 @@ function drawRoomBar(s: Screen, state: AppState): void {
   let tone = C.gold;
   const room = run.room;
   if (!room) {
-    title = t('map.title');
+    title = mapTitle(run);
     tone = C.gold;
   } else if (room.type === 'combat') {
     title = `${t('room.' + (room.combat.roomType as any))} — ${t(`encounter.${room.encounter.id}`)}`;
@@ -454,7 +459,7 @@ function drawMap(s: Screen, state: AppState, ax: number, ay: number, aw: number,
   if (ah >= boxH) {
     const bx = ax + Math.floor((aw - boxW) / 2);
     const by = ay + Math.floor((ah - boxH) / 2);
-    s.box(bx, by, boxW, boxH, t('map.title'), {}, { fg: C.gold, bold: true });
+    s.box(bx, by, boxW, boxH, mapTitle(run), {}, { fg: C.gold, bold: true });
     drawConnected(bx + 2, by + 1, boxW - 4, 0);
     let ly = by + boxH - 1 - legendLines.length;
     for (const line of legendLines) {
@@ -469,7 +474,7 @@ function drawMap(s: Screen, state: AppState, ax: number, ay: number, aw: number,
     const tightLeft = ax + 1;
     drawConnected(tightLeft, ay, aw - tightLeft + ax - 1, 0);
     // Title shares the top line with the boss node when there is room to its left.
-    const title = t('map.title');
+    const title = mapTitle(run);
     const boss = run.node(map.bossId);
     const cellW = clamp(Math.floor((aw - tightLeft + ax - 1) / cols), 5, 12);
     const startX = tightLeft + Math.max(0, Math.floor((aw - tightLeft + ax - 1 - cols * cellW) / 2));
@@ -491,7 +496,7 @@ function drawMap(s: Screen, state: AppState, ax: number, ay: number, aw: number,
   const compactH = Math.min(ah, rowCount + 3 + compactLegend.length);
   const bx = ax + Math.floor((aw - compactBoxW) / 2);
   const by = ay + Math.floor((ah - compactH) / 2);
-  s.box(bx, by, compactBoxW, compactH, t('map.title'), {}, { fg: C.gold, bold: true });
+  s.box(bx, by, compactBoxW, compactH, mapTitle(run), {}, { fg: C.gold, bold: true });
   const innerW = compactBoxW - 4;
   const cellW = Math.max(4, Math.floor(innerW / cols));
   const startX = bx + 2 + Math.max(0, Math.floor((innerW - cols * cellW) / 2));
@@ -923,7 +928,7 @@ function drawOver(s: Screen, state: AppState, x: number, y: number, w: number, h
   s.box(x, y, w, h, '', {}, {});
   const midY = y + Math.floor(h / 2) - 3;
   s.putCenter(x, midY, w, title, { fg: tone, bold: true });
-  s.putCenter(x, midY + 2, w, truncate(won ? t('over.victorySub') : t('over.defeatSub'), w - 4), { fg: C.fg });
+  s.putCenter(x, midY + 2, w, truncate(won ? t('over.victoryRun') : t('over.defeatSub'), w - 4), { fg: C.fg });
   s.putCenter(x, midY + 4, w, truncate(t('over.stats', {
     floor: run.floor,
     combats: run.stats.combatsWon,

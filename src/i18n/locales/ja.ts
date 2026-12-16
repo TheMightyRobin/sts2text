@@ -28,6 +28,7 @@ const ja = {
   'char.desc.locked': 'このアルファ版ではまだ遊べません。',
 
   'map.title': 'マップ — 第1幕: オーバーグロウス',
+  'map.actTitle': 'マップ — 第{act}幕: {name}',
   'map.legend': 'M 戦闘   E エリート   ? 不明   $ ショップ   R 休憩   T 宝箱   B ボス   @ あなた',
   'map.choose': '次の部屋を選んでください（番号を入力）:',
   'map.noMoves': '移動できる部屋がありません。',

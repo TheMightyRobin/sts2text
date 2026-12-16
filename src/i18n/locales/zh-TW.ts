@@ -29,6 +29,7 @@ const zhTW = {
   'char.desc.locked': '此 alpha 版本中尚不可使用。',
 
   'map.title': '地圖 — 第一幕：繁茂之地',
+  'map.actTitle': '地圖 — 第{act}幕：{name}',
   'map.legend': 'M 戰鬥   E 精英   ? 未知   $ 商店   R 休息   T 寶箱   B 首領   @ 你',
   'map.choose': '選擇下一個房間（輸入對應編號）：',
   'map.noMoves': '沒有可前往的房間。',

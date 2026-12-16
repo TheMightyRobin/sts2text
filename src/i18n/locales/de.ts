@@ -28,6 +28,7 @@ const de = {
   'char.desc.locked': 'In dieser Alpha noch nicht spielbar.',
 
   'map.title': 'Karte — Akt 1: Overgrowth',
+  'map.actTitle': 'Karte — Akt {act}: {name}',
   'map.legend': 'M Kampf   E Elite   ? Unbekannt   $ Laden   R Rast   T Schatz   B Boss   @ Du',
   'map.choose': 'Wähle den nächsten Raum (Nummer eingeben):',
   'map.noMoves': 'Keine Züge verfügbar.',

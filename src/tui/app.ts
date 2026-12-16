@@ -973,9 +973,13 @@ export class GameApp {
         this.refresh();
         return;
       }
+      const actBefore = run.actIndex;
       run.leaveRoom();
       this.state.message = '';
       this.state.roomMessage = '';
+      if (run.actIndex !== actBefore) {
+        this.ok(t('act.entered', { act: run.actIndex + 1, name: t(`act.${run.actId}`) }));
+      }
       this.refresh();
       return;
     }
