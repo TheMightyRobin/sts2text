@@ -105,6 +105,16 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   Explode））。新能力 Hardened Shell / Skittish / Smoggy / Shriek / Asleep / Ravenous / Suck / Vigor /
   Intangible / Thorns / Thievery / Heist / Surprise / Steam Eruption 与整组怪物 AI 状态机均已接入。
   幕列表按 `act_selection` 随机（首幕 Overgrowth / Underdocks），每幕的遭遇池（弱/普通/精英/Boss）均可在该幕地图中正常抽取。
+- **第三幕「Hive」完整遭遇表**（逐条移植 `Hive.cs` / `HiveEncounters.*.cs` 与对应怪物/能力）：
+  4 个弱遭遇（Bowlbugs、Exoskeletons（3）、Thieving Hopper、Tunneler）、10 个普通遭遇（Bowlbugs Swarm、Chompers ×2、
+  Exoskeletons（4）、Hunter Killer、Louse Progenitor、Mass of Mytes、Ovicopter + Tough Eggs、Slumbering Beetle 组合、
+  Spiny Toad、The Obscura）、3 个精英（Decimillipede（3 段，Reattach 25 重接）、Entomancer（Personal Hive）、
+  Infested Prism（Vital Spark））、3 个 Boss（Kaiser Crab（Crusher + Rocket：Surrounded 背击 / Crab Rage）、
+  Knowledge Demon（Curse of Knowledge 的 Disintegration / Mind Rot / Sloth / Waste Away）、The Insatiable（Sandpit +
+  Frantic Escape））。新增能力 Imbalanced / Reattach / Personal Hive / Hard to Kill / Tender / Vital Spark / Tainted /
+  Slumber / Hatch / Disintegration / Mind Rot / Sloth / Waste Away / Back Attack / Surrounded / Crab Rage /
+  Escape Artist / Flutter / Swipe / Burrowed / Sandpit 与状态牌 Toxic / Frantic Escape；Surrounded 背击增伤、
+  Frantic Escape 战斗内涨价、卡牌偷取与归还（Swipe）等引擎钩子均已接入。
 - **升阶（A1-A7 已覆盖的部分）**：A1 精英节点更多；A2 初始生命为 80%；A3 战斗金币 ×0.75；A4 药水栏 -1；
   A5 初始牌组加入「进阶之灾」（Eternal/Unplayable/Ethereal，不可移除/变化）；A6 商店删牌 100 金；
   A7 卡牌奖励稀有度概率调整。怪物血量/伤害的 A8/A9 数值已随怪物定义接入（`ToughEnemies`/`DeadlyEnemies`）。
@@ -121,7 +131,7 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   各幕点数按原版抽取（Overgrowth/Underdocks 休息 7±1 与 ? 12±1；Hive 6±1 / ?-1；Glory 5-6 / ?-1；
   A1+ 精英 8 个）。A10 终幕自动挂第二个 Boss 节点；幕列表按 `act_selection` 随机（Overgrowth/Underdocks）。
 - **尚未完成 / 路线图**：
-  - 第三、四幕（Hive / Glory）全部遭遇、精英、Boss 与对应能力；
+  - 第四幕（Glory）全部遭遇、精英、Boss 与对应能力；
   - 随机事件房（当前"未知"固定给金币）；
   - 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）及其卡池、初始牌组/遗物；
   - 依赖上述内容的涅奥遗物：Kaleidoscope（其他角色卡池）、Lead Paperweight（无色卡池）；Massive Scroll 为
@@ -141,7 +151,7 @@ src/i18n/locales/  16 语言界面/命令文本
 src/tui/         screen.ts app.ts render.ts         —— 字符屏幕、状态机、渲染
 src/main.ts      xterm 接入
 tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts ui.test.ts neow.test.ts
-                 ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts
+                 ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts act3.test.ts
 tools/           extract-official-loc.mjs             —— 从本机游戏 .pck 抽取官方本地化
 ```
 

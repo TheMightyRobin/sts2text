@@ -56,6 +56,8 @@ export interface CardInst {
   runtime?: Record<string, number>;
   /** Temporary cost change applied to this card until played / end of turn. */
   costModThisTurn?: number;
+  /** Permanent energy-cost increase for the rest of this combat (Frantic Escape). */
+  costModCombat?: number;
   /** Enchantment (e.g. 'glam' from Silken Tress). */
   enchant?: string;
   /** Enchantment exhausted for this combat instance (Glam). */
@@ -654,6 +656,7 @@ export class Combat {
     // SetupPlayerTurn: energy reset already done; draw 5 (first turn: innates go on top).
     let drawCount = 5;
     for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.modifyHandDraw) drawCount = l.def.modifyHandDraw(this, l.inst, drawCount);
       if (l.kind === 'relic' && l.def.modifyHandDraw) drawCount = l.def.modifyHandDraw(this, l.inst, drawCount);
     }
     if (this.playerTurnNumber === 1) {
@@ -758,11 +761,16 @@ export class Combat {
     for (const e of this.enemies) {
       if (e.reviving && !e.alive) {
         e.reviving = false;
-        e.hp = e.maxHp;
+        if (e.monster?.defId.startsWith('decimillipede')) {
+          // ReattachPower.DoReattach: heals 25 HP instead of returning at full health.
+          e.hp = Math.min(e.maxHp, 25);
+        } else {
+          e.hp = e.maxHp;
+          const m = e.monster!;
+          const def = getMonsterDef(m.defId);
+          if (!m.machine) m.machine = def.generateMachine(m);
+        }
         this.addLog('log.damage', { target: this.creatureName(e), amount: 0, hp: e.hp, maxHp: e.maxHp }, 'info');
-        const m = e.monster!;
-        const def = getMonsterDef(m.defId);
-        if (!m.machine) m.machine = def.generateMachine(m);
       }
     }
     const aliveEnemies = this.enemies.filter((e) => e.alive);
@@ -809,6 +817,7 @@ export class Combat {
     let cost = card.cost;
     if (card.freeThisTurn) return 0;
     if (card.costModThisTurn) cost = Math.max(0, cost + card.costModThisTurn);
+    if (card.costModCombat) cost = Math.max(0, cost + card.costModCombat);
     if (def.costFor) cost = def.costFor({ c: this, card, cost });
     for (const l of this.listeners()) {
       if (l.kind === 'power' && l.def.modifyEnergyCost) {
@@ -1191,7 +1200,9 @@ export class Combat {
     for (const p of [...target.powers]) {
       const def = getPowerDef(p.defId);
       if (def.afterDeath) await def.afterDeath(this, p, res);
-      if (p.defId === 'illusion' && this.enemies.includes(target) && target.reviving) revived = true;
+      if ((p.defId === 'illusion' || p.defId === 'reattach') && this.enemies.includes(target) && target.reviving) {
+        revived = true;
+      }
     }
     if (revived) {
       target.block = 0;

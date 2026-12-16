@@ -843,6 +843,40 @@ registerCard({
   },
 });
 
+// Toxic: Status (1-cost, Exhaust). At the end of your turn in hand, take 5 damage.
+registerCard({
+  id: 'toxic',
+  type: 'Status',
+  rarity: 'Status',
+  target: 'Self',
+  cost: 1,
+  keywords: ['Exhaust'],
+  base: { damage: 5 },
+  fx: (v) => [dmgFx(v.damage)],
+  async onTurnEndInHand(c: any, card: CardInst) {
+    if (!c.playerCreature.alive) return;
+    await c.damage([c.playerCreature], card.vals.damage ?? 5, VP.Unpowered | VP.Move, c.playerCreature, card);
+  },
+});
+
+// Frantic Escape: Status (1-cost). Playing it delays the Sandpit by 1 and raises its cost by 1 for the combat.
+registerCard({
+  id: 'frantic_escape',
+  type: 'Status',
+  rarity: 'Status',
+  target: 'Self',
+  cost: 1,
+  base: {},
+  fx: () => [],
+  async play({ c, card }) {
+    for (const e of c.enemies) {
+      const sp = e.getPower('sandpit');
+      if (sp && sp.data?.target === c.playerCreature) sp.amount += 1;
+    }
+    card.costModCombat = (card.costModCombat ?? 0) + 1;
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Ironclad full pool — remaining cards (sts2-sim v0.115.0 / official v0.111.1 text)
 // ---------------------------------------------------------------------------

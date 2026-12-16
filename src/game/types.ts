@@ -103,6 +103,8 @@ export interface PowerDef {
   modifyBlockAdditive?: (c: any, p: any, target: any, amount: number, props: number, card: any) => number;
   modifyBlockMultiplicative?: (c: any, p: any, target: any, amount: number, props: number, card: any) => number;
   shouldDraw?: (c: any, p: any, fromHandDraw: boolean) => boolean;
+  /** Modify cards drawn at the start of the player's turn (Mind Rot). */
+  modifyHandDraw?: (c: any, p: any, count: number) => number;
   shouldClearBlock?: (c: any, p: any, creature: any) => boolean;
   /** Returns new cost, or null when not applicable. */
   modifyEnergyCost?: (c: any, p: any, card: any, cost: number) => number | null;

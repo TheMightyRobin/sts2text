@@ -12,6 +12,7 @@ import {
   cardHasKeyword,
   unstableShuffle,
   MoveState,
+  makeCard,
   type Combat,
   type Creature,
   type PowerInst,
@@ -270,7 +271,8 @@ registerPower({
   type: 'Buff',
   stack: 'single',
   shouldClearBlock(_c, p, creature) {
-    return creature !== p.owner;
+    // Engine semantics: returning true prevents the block from being cleared.
+    return creature === p.owner;
   },
 });
 
@@ -324,6 +326,7 @@ registerPower({
     if (play.card !== p.data?.triggeringCard) return;
     if (!p.owner.powers.includes(p)) return;
     await c.gainBlock(p.owner, p.amount, VP.Unpowered, null);
+    if (p.owner.monster?.defId === 'louse_progenitor') p.owner.monster.props.curled = true;
     c.removePower(p);
   },
 });
@@ -997,5 +1000,358 @@ registerPower({
       heist.data = { stolen };
     }
     await c.summonMonster('sneaky_gremlin', {}, 'sneaky');
+  },
+});
+
+
+// ---------------------------------------------------------------------------
+// Hive (Act 3) powers — ported from sts2-sim Models/Powers/*.cs
+// ---------------------------------------------------------------------------
+
+function addCardRandomDraw(c: Combat, defId: string): void {
+  const card = c.generateCard(defId, 'draw');
+  if (c.drawPile.length > 1) {
+    const i = c.drawPile.indexOf(card);
+    if (i >= 0) {
+      c.drawPile.splice(i, 1);
+      const pos = c.rngs.combatCardSelection.nextInt(c.drawPile.length + 1);
+      c.drawPile.splice(pos, 0, card);
+    }
+  }
+}
+
+registerPower({
+  id: 'imbalanced',
+  type: 'Debuff',
+  stack: 'single',
+  afterDamageGiven(c, p, dealer, result) {
+    if (dealer !== p.owner) return;
+    const fullyBlocked = result.blocked > 0 && result.unblocked === 0;
+    if (!fullyBlocked) return;
+    const m = p.owner.monster;
+    if (!m) return;
+    if (m.defId === 'bowlbug_rock') {
+      m.props.isOffBalance = true;
+    } else {
+      c.stunMonster(m, 'STUNNED');
+    }
+  },
+});
+
+registerPower({
+  id: 'reattach',
+  type: 'Buff',
+  stack: 'counter',
+  afterDeath(c, p) {
+    const owner = p.owner;
+    const others = (c.enemies as Creature[]).filter((e) => e !== owner && (e.monster?.defId ?? '').startsWith('decimillipede'));
+    if (others.length === 0 || others.every((e) => !e.alive)) {
+      // Last segment standing: the whole swarm is dead, so clear pending revivals.
+      for (const o of others) if (!o.alive) o.reviving = false;
+      return;
+    }
+    // Stays in combat at 0 HP; the combat loop brings it back with 25 HP at the end of the enemy turn.
+    owner.reviving = true;
+  },
+});
+
+registerPower({
+  id: 'personal_hive',
+  type: 'Buff',
+  stack: 'counter',
+  afterDamageReceived(c, p, target, _result, props, dealer) {
+    if (target !== p.owner || !dealer || !dealer.isPlayer || !isPoweredAttack(props)) return;
+    for (let i = 0; i < p.amount; i++) addCardRandomDraw(c, 'dazed');
+  },
+});
+
+registerPower({
+  id: 'hard_to_kill',
+  type: 'Buff',
+  stack: 'counter',
+  modifyHpLost(_c, p, target, amount) {
+    if (target !== p.owner || amount === 0) return amount;
+    return Math.min(amount, p.amount);
+  },
+});
+
+registerPower({
+  id: 'tender',
+  type: 'Debuff',
+  stack: 'counter',
+  afterApplied(_c, p) {
+    p.data = { ...(p.data ?? {}), played: 0 };
+  },
+  async afterCardPlayed(c, p, _play) {
+    if (p.owner !== c.playerCreature) return;
+    p.data = { ...(p.data ?? {}), played: (p.data?.played ?? 0) + 1 };
+    await Cmd.applyPower(c, p.owner, 'strength', -1, p.applier ?? null);
+    await Cmd.applyPower(c, p.owner, 'dexterity', -1, p.applier ?? null);
+  },
+  async afterSideTurnEnd(c, p, side, participants) {
+    if (!participants.includes(p.owner)) return;
+    const played = p.data?.played ?? 0;
+    if (played === 0) return;
+    p.data = { ...(p.data ?? {}), played: 0 };
+    await Cmd.applyPower(c, p.owner, 'strength', played, p.applier ?? null);
+    await Cmd.applyPower(c, p.owner, 'dexterity', played, p.applier ?? null);
+  },
+});
+
+registerPower({
+  id: 'vital_spark',
+  type: 'Buff',
+  stack: 'counter',
+  async afterCardPlayed(c, p, play) {
+    if (getCardDef(play.card.defId).type !== 'Skill') return;
+    await Cmd.applyPower(c, c.playerCreature, 'tainted', p.amount, p.owner);
+  },
+});
+
+registerPower({
+  id: 'tainted',
+  type: 'Debuff',
+  stack: 'counter',
+  modifyDamageAdditive(_c, p, target, _amount, props) {
+    return target === p.owner && isPoweredAttack(props) ? p.amount : 0;
+  },
+  afterSideTurnStart(c, p, _side, participants) {
+    if (participants.includes(p.owner)) c.removePower(p);
+  },
+});
+
+registerPower({
+  id: 'slumber',
+  type: 'Buff',
+  stack: 'counter',
+  async afterDamageReceived(c, p, target, result) {
+    if (target !== p.owner || result.unblocked <= 0) return;
+    await slumberTick(c, p, true);
+  },
+  async afterSideTurnEnd(c, p, side, participants) {
+    const ownerSide = p.owner.isPlayer ? 'player' : 'enemy';
+    if (side !== ownerSide || !participants.includes(p.owner)) return;
+    await slumberTick(c, p, false);
+  },
+});
+
+async function slumberTick(c: Combat, p: PowerInst, stun: boolean): Promise<void> {
+  if (!p.owner.hasPower('slumber')) return;
+  p.amount -= 1;
+  if (p.amount > 0) return;
+  c.removePower(p);
+  const m = p.owner.monster;
+  if (!m || m.defId !== 'slumbering_beetle') return;
+  if (stun) {
+    c.stunMonster(m, 'WAKE_STUNNED');
+  } else {
+    const plating = p.owner.getPower('plating');
+    if (plating) c.removePower(plating);
+    const states = m.machine?.states;
+    if (states && m.machine) {
+      m.machine.current = states['ROLL_OUT_MOVE']!;
+      m.machine.stateLog.push('ROLL_OUT_MOVE');
+      m.nextMove = states['ROLL_OUT_MOVE'] as MoveState;
+    }
+  }
+}
+
+registerPower({
+  id: 'hatch',
+  type: 'Buff',
+  stack: 'counter',
+  afterSideTurnEnd(c, p, _side, participants) {
+    if (!participants.includes(p.owner)) return;
+    p.amount -= 1;
+    if (p.amount <= 0) c.removePower(p);
+  },
+});
+
+registerPower({
+  id: 'disintegration',
+  type: 'Debuff',
+  stack: 'counter',
+  async afterSideTurnEnd(c, p, _side, participants) {
+    if (!participants.includes(p.owner)) return;
+    if (p.owner.hp <= 0) return;
+    await c.damage([p.owner], p.amount, VP.Unpowered, p.owner, null);
+  },
+});
+
+registerPower({
+  id: 'mind_rot',
+  type: 'Debuff',
+  stack: 'counter',
+  modifyHandDraw(_c, p, count) {
+    return Math.max(0, count - p.amount);
+  },
+});
+
+registerPower({
+  id: 'sloth',
+  type: 'Debuff',
+  stack: 'counter',
+  canPlay(c, p, _card) {
+    if (p.owner !== c.playerCreature) return null;
+    return (p.data?.played ?? 0) >= p.amount ? 'reason.sloth' : null;
+  },
+  beforeCardPlayed(c, p, _play) {
+    if (c.playerCreature === p.owner) {
+      p.data = { ...(p.data ?? {}), played: (p.data?.played ?? 0) + 1 };
+    }
+  },
+  afterSideTurnStart(c, p, _side, participants) {
+    if (participants.includes(p.owner)) p.data = { ...(p.data ?? {}), played: 0 };
+  },
+});
+
+registerPower({
+  id: 'waste_away',
+  type: 'Debuff',
+  stack: 'counter',
+  modifyMaxEnergy(c, p) {
+    return p.owner === c.playerCreature ? -p.amount : 0;
+  },
+});
+
+registerPower({
+  id: 'back_attack_left',
+  type: 'Buff',
+  stack: 'single',
+});
+
+registerPower({
+  id: 'back_attack_right',
+  type: 'Buff',
+  stack: 'single',
+});
+
+registerPower({
+  id: 'surrounded',
+  type: 'Debuff',
+  stack: 'single',
+  afterApplied(_c, p) {
+    p.data = { ...(p.data ?? {}), facing: 'right' };
+  },
+  modifyDamageMultiplicative(_c, p, target, _amount, _props, dealer) {
+    if (target !== p.owner || !dealer) return 1;
+    const facing = p.data?.facing ?? 'right';
+    const backAttack =
+      (facing === 'right' && dealer.hasPower('back_attack_left')) ||
+      (facing === 'left' && dealer.hasPower('back_attack_right'));
+    return backAttack ? 1.5 : 1;
+  },
+  beforeCardPlayed(c, p, play) {
+    if (p.owner !== c.playerCreature || !play.target) return;
+    const target = play.target as Creature;
+    if (target.hasPower('back_attack_left')) p.data = { ...(p.data ?? {}), facing: 'left' };
+    else if (target.hasPower('back_attack_right')) p.data = { ...(p.data ?? {}), facing: 'right' };
+  },
+});
+
+registerPower({
+  id: 'crab_rage',
+  type: 'Buff',
+  stack: 'single',
+  async afterAllyDied(c, p, dead) {
+    const owner = p.owner;
+    if (!owner.alive || dead === owner || dead.side !== owner.side || !owner.hasPower('crab_rage')) return;
+    await Cmd.applyPower(c, owner, 'strength', 6, owner);
+    await c.gainBlock(owner, 99, VP.Unpowered, null);
+    c.removePower(p);
+  },
+});
+
+registerPower({
+  id: 'escape_artist',
+  type: 'Buff',
+  stack: 'counter',
+  afterSideTurnEnd(c, p, side, participants) {
+    const ownerSide = p.owner.isPlayer ? 'player' : 'enemy';
+    if (side !== ownerSide || !participants.includes(p.owner) || p.amount <= 1) return;
+    p.amount -= 1;
+    if (p.amount <= 0) c.removePower(p);
+  },
+});
+
+registerPower({
+  id: 'flutter',
+  type: 'Buff',
+  stack: 'counter',
+  modifyDamageMultiplicative(_c, p, target, _amount, props) {
+    return target === p.owner && isPoweredAttack(props) ? 0.5 : 1;
+  },
+  afterDamageReceived(c, p, target, result, props) {
+    if (target !== p.owner || result.unblocked <= 0 || !isPoweredAttack(props)) return;
+    p.amount -= 1;
+    if (p.amount > 0) return;
+    c.removePower(p);
+    const m = p.owner.monster;
+    if (!m) return;
+    if (m.defId === 'thieving_hopper') m.props.isHovering = false;
+    const cur = m.machine?.current as MoveState | undefined;
+    const next = cur?.followUpId ?? null;
+    if (m.machine) {
+      m.machine.states['FLUTTER_STUN'] = new MoveState('FLUTTER_STUN', () => {}, [{ kind: 'stun' }], next, true);
+      c.stunMonster(m, 'FLUTTER_STUN');
+    }
+  },
+});
+
+registerPower({
+  id: 'swipe',
+  type: 'Buff',
+  stack: 'single',
+  afterApplied(_c, p) {
+    p.data = { ...(p.data ?? {}), stolen: null };
+  },
+  afterDeath(c, p) {
+    const stolen = p.data?.stolen as { defId: string; upgraded: boolean } | null;
+    if (!stolen) return;
+    c.run.player.deck.push(makeCard(stolen.defId, stolen.upgraded));
+    p.data = { ...(p.data ?? {}), stolen: null };
+  },
+});
+
+registerPower({
+  id: 'burrowed',
+  type: 'Buff',
+  stack: 'single',
+  shouldClearBlock(_c, p, creature) {
+    // Engine semantics: returning true prevents the block from being cleared.
+    return creature === p.owner;
+  },
+  afterBlockBroken(c, p, creature) {
+    if (creature !== p.owner || !p.owner.hasPower('burrowed')) return;
+    const m = p.owner.monster;
+    if (!m || m.defId !== 'tunneler') return;
+    m.props.isStunned = true;
+    if (m.machine) {
+      m.machine.states['STUNNED'] = new MoveState(
+        'STUNNED',
+        () => {},
+        [{ kind: 'stun' }],
+        'BITE_MOVE',
+        true,
+      );
+      c.stunMonster(m, 'STUNNED');
+    }
+    c.removePower(p);
+  },
+});
+
+registerPower({
+  id: 'sandpit',
+  type: 'Buff',
+  stack: 'counter',
+  async afterSideTurnStart(c, p, side) {
+    if (side !== 'enemy' || !p.owner.hasPower('sandpit')) return;
+    p.amount -= 1;
+    if (p.amount > 0) return;
+    const target = p.data?.target as Creature | undefined;
+    c.removePower(p);
+    if (target && target.alive) {
+      await c.damage([target], 999999, VP.Unpowered | VP.Unblockable, null, null);
+    }
   },
 });
