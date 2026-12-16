@@ -111,6 +111,7 @@ const id = {
 
   'kw.Exhaust': 'Habis.',
   'kw.Ethereal': 'Ethereal.',
+  'kw.Eternal': 'Abadi.',
   'kw.Innate': 'Innate.',
   'kw.Retain': 'Tahan.',
   'kw.Unplayable': 'Tidak dapat dimainkan.',
@@ -195,6 +196,14 @@ const id = {
 
   'pick.upgrade': 'Pilih kartu untuk ditingkatkan',
   'pick.exhaust': 'Pilih kartu untuk dihabiskan',
+  'pick.transform': 'Pilih kartu untuk diubah',
+  'pick.rare': 'Pilih kartu langka',
+  'pick.discardToHand': 'Pilih kartu dari tumpukan buang untuk dimasukkan ke tangan',
+  'fx.discardToHand': 'Masukkan hingga {v} kartu dari tumpukan buang ke tanganmu.',
+  'event.choose': 'Neow memberikan berkah. Pilih satu:',
+  'event.blessing': 'Berkah',
+  'event.cursed': 'Kutukan',
+  'event.chooseHint': 'Ketik 1-3 untuk memilih berkah.',
   'pick.headbutt': 'Pilih kartu untuk diletakkan di atas Tumpukan Ambil',
   'pick.smith': 'Pilih kartu untuk ditingkatkan',
   'pick.remove': 'Pilih kartu untuk dihapus',

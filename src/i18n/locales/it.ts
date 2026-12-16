@@ -110,6 +110,7 @@ const it = {
 
   'kw.Exhaust': 'Esaurimento.',
   'kw.Ethereal': 'Eterea.',
+  'kw.Eternal': 'Eterna.',
   'kw.Innate': 'Innata.',
   'kw.Retain': 'Trattenuta.',
   'kw.Unplayable': 'Non giocabile.',
@@ -194,6 +195,14 @@ const it = {
 
   'pick.upgrade': 'Scegli una carta da potenziare',
   'pick.exhaust': 'Scegli una carta da esaurire',
+  'pick.transform': 'Scegli una carta da trasformare',
+  'pick.rare': 'Scegli una carta rara',
+  'pick.discardToHand': 'Scegli una carta dagli scarti da mettere in mano',
+  'fx.discardToHand': 'Aggiungi fino a {v} carte dagli scarti alla tua mano.',
+  'event.choose': 'Neow concede una benedizione. Scegline una:',
+  'event.blessing': 'Benedizione',
+  'event.cursed': 'Maledizione',
+  'event.chooseHint': 'Digita 1-3 per scegliere una benedizione.',
   'pick.headbutt': 'Scegli una carta da mettere in cima al mazzo di pesca',
   'pick.smith': 'Scegli una carta da potenziare',
   'pick.remove': 'Scegli una carta da rimuovere',

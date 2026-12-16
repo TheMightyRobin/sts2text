@@ -110,6 +110,7 @@ const esES = {
 
   'kw.Exhaust': 'Agotar.',
   'kw.Ethereal': 'Etérea.',
+  'kw.Eternal': 'Eterna.',
   'kw.Innate': 'Innata.',
   'kw.Retain': 'Retener.',
   'kw.Unplayable': 'No jugable.',
@@ -194,6 +195,14 @@ const esES = {
 
   'pick.upgrade': 'Elige una carta para mejorar',
   'pick.exhaust': 'Elige una carta para agotar',
+  'pick.transform': 'Elige una carta para transformar',
+  'pick.rare': 'Elige una carta rara',
+  'pick.discardToHand': 'Elige una carta del descarte para ponerla en tu mano',
+  'fx.discardToHand': 'Pon hasta {v} cartas del descarte en tu mano.',
+  'event.choose': 'Neow concede una bendición. Elige una:',
+  'event.blessing': 'Bendición',
+  'event.cursed': 'Maldición',
+  'event.chooseHint': 'Escribe 1-3 para elegir una bendición.',
   'pick.headbutt': 'Elige una carta para poner encima de la pila de robo',
   'pick.smith': 'Elige una carta para mejorar',
   'pick.remove': 'Elige una carta para eliminar',

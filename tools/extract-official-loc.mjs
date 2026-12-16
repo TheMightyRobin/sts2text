@@ -54,6 +54,8 @@ const CORE_FILES = [
   'characters',
   'acts',
   'static_hover_tips',
+  'ancients',
+  'events',
 ];
 
 const DEFAULTS = [

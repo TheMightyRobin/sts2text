@@ -110,6 +110,7 @@ const ko = {
 
   'kw.Exhaust': '소멸.',
   'kw.Ethereal': '에테르.',
+  'kw.Eternal': '영구.',
   'kw.Innate': '내재.',
   'kw.Retain': '보존.',
   'kw.Unplayable': '사용 불가.',
@@ -194,6 +195,14 @@ const ko = {
 
   'pick.upgrade': '업그레이드할 카드 선택',
   'pick.exhaust': '소멸시킬 카드 선택',
+  'pick.transform': '변화시킬 카드 선택',
+  'pick.rare': '희귀 카드 선택',
+  'pick.discardToHand': '버린 카드 더미에서 손으로 가져올 카드 선택',
+  'fx.discardToHand': '버린 카드 더미에서 최대 {v}장의 카드를 손으로 가져옵니다.',
+  'event.choose': '네오우가 축복을 내립니다. 하나를 선택하세요:',
+  'event.blessing': '축복',
+  'event.cursed': '저주',
+  'event.chooseHint': '1-3을 입력해 축복을 선택하세요.',
   'pick.headbutt': '뽑을 카드 더미 맨 위에 놓을 카드 선택',
   'pick.smith': '업그레이드할 카드 선택',
   'pick.remove': '제거할 카드 선택',

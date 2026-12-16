@@ -24,6 +24,7 @@ const FORMATTERS = new Set([
   'diff',
   'abs',
   'percentMore',
+  'percentLess',
   'energyIcons',
   'energyPrefix',
   'plural',
@@ -175,9 +176,10 @@ function applySimple(name: string, arg: string | undefined, val: unknown): unkno
       if (!Number.isFinite(n)) throw new Unresolved('abs() on non-number');
       return Math.abs(n);
     }
-    case 'percentMore': {
+    case 'percentMore':
+    case 'percentLess': {
       const n = Number(val);
-      if (!Number.isFinite(n)) throw new Unresolved('percentMore() on non-number');
+      if (!Number.isFinite(n)) throw new Unresolved(`${name}() on non-number`);
       return Math.round(n * 100);
     }
     case 'energyIcons': {

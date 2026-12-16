@@ -10,6 +10,8 @@ export interface MonsterDef {
   minHp: (ascension: number) => number;
   maxHp: (ascension: number) => number;
   generateMachine: (m: any) => any;
+  /** Called once when the monster enters combat (AfterAddedToRoom). */
+  afterAddedToRoom?: (c: any, m: any) => Promise<void> | void;
   /** Monster-level description fragments for the inspect view. */
   info?: Fx[];
 }
@@ -17,6 +19,8 @@ export interface MonsterDef {
 export interface EncounterDef {
   id: string;
   nameKey: string;
+  /** Which act this encounter belongs to (defaults to act 1 Overgrowth in the helper). */
+  act?: 'overgrowth' | 'underdocks' | 'hive' | 'glory';
   /** weak encounters appear in the first NumberOfWeakEncounters fights of the act */
   weak: boolean;
   kind: 'monster' | 'elite' | 'boss';

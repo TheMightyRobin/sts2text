@@ -111,6 +111,7 @@ const zhTW = {
 
   'kw.Exhaust': '消耗。',
   'kw.Ethereal': '虛無。',
+  'kw.Eternal': '永恆。',
   'kw.Innate': '固有。',
   'kw.Retain': '保留。',
   'kw.Unplayable': '不能被打出。',
@@ -195,6 +196,14 @@ const zhTW = {
 
   'pick.upgrade': '選擇一張牌來升級',
   'pick.exhaust': '選擇一張牌來消耗',
+  'pick.transform': '選擇一張牌進行變化',
+  'pick.rare': '選擇一張稀有牌',
+  'pick.discardToHand': '選擇一張棄牌堆中的牌加入手牌',
+  'fx.discardToHand': '將至多 {v} 張牌從棄牌堆放入手牌。',
+  'event.choose': '涅奧賜予祝福，請選擇一項：',
+  'event.blessing': '恩賜',
+  'event.cursed': '詛咒',
+  'event.chooseHint': '輸入 1-3 選擇一個祝福。',
   'pick.headbutt': '選擇一張牌放到抽牌堆頂',
   'pick.smith': '選擇一張牌來升級',
   'pick.remove': '選擇一張牌來移除',

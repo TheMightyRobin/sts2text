@@ -6,6 +6,7 @@ import type { Combat } from '../src/game/combat';
 
 function firstCombat(seed = 'COMBAT1', asc = 0): { run: RunState; combat: Combat } {
   const run = RunState.newRun({ seed, ascension: asc, characterId: 'ironclad' });
+  run.room = null; // skip the opening Neow event: go straight to the map
   const room = run.enter(run.selectable()[0]!.id);
   if (room.type !== 'combat') throw new Error('expected combat room');
   return { run, combat: room.combat };

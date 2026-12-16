@@ -28,6 +28,7 @@ npm run extract-loc   # 从本机正版游戏重新抽取官方本地化文本�
 | 场景 | 命令 |
 | --- | --- |
 | 标题 / 设置 | 回车开始 · `asc 0-10` · `seed <文本>` · `char ironclad` · `start` |
+| 先古之民（涅奥） | `1-3`（或 `choose N`）选择一条祝福（2 个正向 + 1 个诅咒选项） |
 | 地图 | 输入房间编号进入 |
 | 战斗 | `1-9` 打出手牌 · `3 2` 用第 3 张牌攻击第 2 个敌人 · `end`/`e` 结束回合 · `use N` 喝药水（`use N M` 指定敌人）· `z` `x` `c` 查看抽/弃/消耗堆 · `d` 牌组 · `r` 遗物 |
 | 奖励 / 休息 / 商店 | `1-3` 选牌 · `skip` · `potion` 领取药水奖励（槽满时选一瓶替换，`potion N` 直接替换第 N 瓶）· `rest` / `smith` · `buy N` / `remove` · `next` |
@@ -76,8 +77,37 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
 - **战斗引擎**：伤害管线（先加算后乘算：力量 → 易伤 1.5× / 虚弱 0.75× / 缩小 0.7× → 截断 → 格挡 → 掉血）、
   格挡/治疗/抽牌/洗牌（`unstableShuffle` 子 Rng Fisher–Yates）/消耗/弃牌、回合流程、能力与遗物钩子、
   怪物状态机（`MoveState` / `RandomBranchState`（四种重复规则 + 冷却）/ `ConditionalBranchState`）。
-- **内容**：铁甲战士 41 张牌（数值逐张对照参考实现）+ Slimed；9 种怪物；9 个遭遇（含 3 个弱遭遇池）；
-  5 个遗物、5 种药水；第一幕 15 层分支地图、奖励/休息/商店/宝箱房间。
+- **内容**：铁甲战士完整单机卡池 85 张（官方 v0.111.1 文本 + sts2-sim 数值，注册表另含 5 张多人牌、Giant Rock 衍生物、
+  Slimed、Ascender's Bane、Greed、Injury、Neow's Fury，共 96 张；含 Expect a Fight 的 v0.111.1 力量格挡版本、
+  Rampage/Thrash 战斗内成长、Primal Force 变形、Corruption/Aggression/Infernal Blade/Stoke 等全部新能力与
+  回合内计数钩子）；状态牌 Dazed / Wound / Infection / Beckon（均按原版结算：Ethereal、不可打出、回合末在手扣血）。
+  33 个遗物定义（5 个基础遗物 + 涅奥遗物 28 个，其中 24 个完整实现、4 个仅注册文本）、5 种药水；
+  多幕 15 层分支地图、奖励/休息/商店/宝箱房间。
+- **开局先古之民「涅奥」**：按 `Neow.GenerateInitialOptions`（`Rng(runSeed + playerSlot + hash("Neow"))`）生成 3 选 1
+  （1 个诅咒遗物 + 2 个正向遗物，含条件互斥/过滤与 `UnstableShuffle`）。遗物一次性效果（金币/最大生命/随从遗物/
+  选牌变化/移除/升级/初始牌/奖励房、Scroll Boxes 两组 2 普通+1 罕见卡包选一、Silken Tress 清空金币+首个卡牌奖励
+  全选项附魔 Glam、Winged Boots 3 次无视路线跳房间等）与被动钩子（涅奥之怒、Booming Conch 抽牌、Stone Humidifier
+  休息加血、Silver Crucible 前 3 次卡牌奖励升级且首个宝箱为空等）均已接入；事件面板与选项在 16 语言下显示官方
+  遗物名与说明。Glam 附魔牌在每场战斗中首次打出会额外结算一次。
+- **第一幕「Overgrowth」完整遭遇表**（逐条移植 sts2-sim `Overgrowth.cs` 与对应怪物/能力）：
+  4 个弱遭遇（Fuzzy Wurm Crawler、Shrinker Beetle、Lone Nibbit、Slimes）、10 个普通遭遇（Cubex Construct、
+  Flyconid、Fogmog、Inklets、Mawler、Nibbits、Ruby Raiders ×5、Shrinker Beetle + Fuzzy Wurm Crawler、Slimes、
+  Slithering Strangler（随机副怪）、Snapping Jaxfruit + Flyconid、Vine Shambler）、3 个精英（Bygone Effigy、
+  Byrdonis、Phrog Parasite + 4 Wrigglers）、3 个 Boss（Ceremonial Beast（Plow → Stun → Beast Cry）、
+  The Kin（Kin Priest + 2 Kin Follower，击杀祭司随从溃散）、Vantom）。新能力 Artifact / Slippery / Illusion /
+  Minion / Constrict / Tangled / Slow / Territorial / Infested / Plow / Ringing 及其钩子（死亡复活、随从溃散、
+  召唤、回合末触发、伤害上限/掉血限制、可出牌检查等）全部接入引擎。
+- **第二幕「Underdocks」完整遭遇表**（逐条移植 `Underdocks*.cs`）：4 个弱遭遇（Corpse Slugs、Seapunk、
+  Sludge Spinner、Toadpoles）、10 个普通遭遇（Cultists、Fossil Stalker、Gremlin Merc、Haunted Ship、
+  Living Fog、Punch Construct、Seapunk + Calcified Cultist、Sewer Clam、Two-Tailed Rats ×3、Corpse Slugs）、
+  3 个精英（Phantasmal Gardeners ×4、Skulking Colony、Terror Eel）、3 个 Boss（Lagavulin Matriarch（Asleep +
+  Plating）、Soul Fysh（Beckon 状态牌 + Intangible）、Waterfall Giant（Steam Eruption 蓄压 → About to Blow →
+  Explode））。新能力 Hardened Shell / Skittish / Smoggy / Shriek / Asleep / Ravenous / Suck / Vigor /
+  Intangible / Thorns / Thievery / Heist / Surprise / Steam Eruption 与整组怪物 AI 状态机均已接入。
+  幕列表按 `act_selection` 随机（首幕 Overgrowth / Underdocks），每幕的遭遇池（弱/普通/精英/Boss）均可在该幕地图中正常抽取。
+- **升阶（A1-A7 已覆盖的部分）**：A1 精英节点更多；A2 初始生命为 80%；A3 战斗金币 ×0.75；A4 药水栏 -1；
+  A5 初始牌组加入「进阶之灾」（Eternal/Unplayable/Ethereal，不可移除/变化）；A6 商店删牌 100 金；
+  A7 卡牌奖励稀有度概率调整。怪物血量/伤害的 A8/A9 数值已随怪物定义接入（`ToughEnemies`/`DeadlyEnemies`）。
 - **界面**：顶栏（HP/格挡/能量/金币/牌组/层数/遗物）+ 房间栏（药水）+ 敌人/手牌/牌堆/日志面板 +
   状态行 + 输入行；帮助、牌组、遗物、牌堆浮层；选目标、选牌（`await ui.chooseCard`）提示。
   地图用制表符连线把有路径的节点连起来（当前可走的路线高亮为金色），终端较矮时自动切换为无边框全屏地图，
@@ -86,9 +116,17 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
 
 ## 尚未完成 / 路线图
 
-- 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）、全部卡池、第二至四幕、精英/Boss 遭遇、
-  事件房间（当前"未知"固定给金币）、更多遗物与药水。
-- 地图生成目前是**简化版**分支生成器，不是逐字移植的 `StandardActMap`。
+- **地图**：`src/game/map.ts` 逐字移植 `StandardActMap`（7 列路径生成 + X 型交叉规则、点类型队列分配与
+  五条合法性规则、`MapPathPruning` 重复路径剪枝与类型修补、`MapPostProcessing` 居中/分散/拉直），
+  各幕点数按原版抽取（Overgrowth/Underdocks 休息 7±1 与 ? 12±1；Hive 6±1 / ?-1；Glory 5-6 / ?-1；
+  A1+ 精英 8 个）。A10 终幕自动挂第二个 Boss 节点；幕列表按 `act_selection` 随机（Overgrowth/Underdocks）。
+- **尚未完成 / 路线图**：
+  - 第三、四幕（Hive / Glory）全部遭遇、精英、Boss 与对应能力；
+  - 随机事件房（当前"未知"固定给金币）；
+  - 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）及其卡池、初始牌组/遗物；
+  - 依赖上述内容的涅奥遗物：Kaleidoscope（其他角色卡池）、Lead Paperweight（无色卡池）；Massive Scroll 为
+    多人专属（单人永不出现在涅奥选项）；Lava Rock 的 Boss 额外遗物已接入 Boss 奖励；
+  - 其余升阶项（A8 等）细节以参考实现为准继续校对；事件、商店卡牌与药水池仍为子集。
 - 战斗数值以外的演出细节（怪物台词、卡牌动画等）以文本日志替代。
 
 ## 目录结构
@@ -102,7 +140,8 @@ src/i18n/official/ 16 语言官方文本 JSON（由 tools/extract-official-loc.m
 src/i18n/locales/  16 语言界面/命令文本
 src/tui/         screen.ts app.ts render.ts         —— 字符屏幕、状态机、渲染
 src/main.ts      xterm 接入
-tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts
+tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts ui.test.ts neow.test.ts
+                 ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts
 tools/           extract-official-loc.mjs             —— 从本机游戏 .pck 抽取官方本地化
 ```
 

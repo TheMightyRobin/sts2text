@@ -110,6 +110,7 @@ const th = {
 
   'kw.Exhaust': 'หมดสภาพ',
   'kw.Ethereal': 'ไร้ร่าง',
+  'kw.Eternal': 'นิรันดร์',
   'kw.Innate': 'ติดตัว',
   'kw.Retain': 'เก็บไว้',
   'kw.Unplayable': 'เล่นไม่ได้',
@@ -194,6 +195,14 @@ const th = {
 
   'pick.upgrade': 'เลือกการ์ดที่จะอัปเกรด',
   'pick.exhaust': 'เลือกการ์ดที่จะทำให้หมดสภาพ',
+  'pick.transform': 'เลือกการ์ดที่จะแปลง',
+  'pick.rare': 'เลือกการ์ดระดับแรร์',
+  'pick.discardToHand': 'เลือกการ์ดจากกองทิ้งเพื่อใส่ในมือ',
+  'fx.discardToHand': 'นำการ์ดจากกองทิ้งสูงสุด {v} ใบใส่ในมือ',
+  'event.choose': 'นีโอวมอบพร เลือกหนึ่งอย่าง:',
+  'event.blessing': 'พร',
+  'event.cursed': 'คำสาป',
+  'event.chooseHint': 'พิมพ์ 1-3 เพื่อเลือกพร',
   'pick.headbutt': 'เลือกการ์ดที่จะวางบนสุดของกองจั่ว',
   'pick.smith': 'เลือกการ์ดที่จะอัปเกรด',
   'pick.remove': 'เลือกการ์ดที่จะลบ',

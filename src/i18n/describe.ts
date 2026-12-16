@@ -9,7 +9,7 @@
  */
 
 import { getCardDef, getPotionDef } from '../game/registry';
-import { VP, type CardInst, type Combat, type Creature } from '../game/combat';
+import { VP, cardKeywords, type CardInst, type Combat, type Creature } from '../game/combat';
 import type { CardDef, Fx } from '../game/types';
 import { getLocale, t } from './index';
 import {
@@ -116,7 +116,7 @@ export function cardFormatCtx(
   const set = (name: string, val: number | undefined) => {
     if (val !== undefined) ctx[name] = val;
   };
-  if (combat && v.damage !== undefined) {
+  if (combat && v.damage !== undefined && card.defId !== 'ashen_strike' && card.defId !== 'bully' && card.defId !== 'inferno') {
     // Live preview: Strike 6 becomes *9* against a Vulnerable enemy, *4* while Weak, etc.
     ctx.Damage = markIfChanged(previewAttackDamage(combat, card, v.damage), v.damage);
   } else {
@@ -132,16 +132,74 @@ export function cardFormatCtx(
   set('DamageBack', v.damageBack);
   set('StrengthPower', v.strength ?? v.strengthPerTurn);
   set('JuggernautPower', v.damage);
-  set('ExtraDamage', v.extraDamagePerStrike);
+  set('ExtraDamage', v.extraDamagePerStrike ?? v.extraDamage);
   set('Power', v.power ?? v.blockPerExhaust);
+  set('Heal', v.heal);
+  set('Increase', v.increase);
+  set('Attacks', v.attacks);
+  set('StrengthLoss', v.strengthLoss);
+  set('PlatingPower', v.plating);
 
-  if (card.defId === 'body_slam') {
-    const base = combat ? combat.playerCreature.block : 0;
-    ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : 0;
-  } else if (card.defId === 'perfected_strike') {
-    const strikes = combat ? combat.countStrikeCards() : 0;
-    const base = 6 + (v.extraDamagePerStrike ?? 0) * strikes;
-    ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+  switch (card.defId) {
+    case 'body_slam': {
+      const base = combat ? combat.playerCreature.block : 0;
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : 0;
+      break;
+    }
+    case 'perfected_strike': {
+      const strikes = combat ? combat.countStrikeCards() : 0;
+      const base = 6 + (v.extraDamagePerStrike ?? 0) * strikes;
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+      break;
+    }
+    case 'ashen_strike': {
+      const base = (v.damage ?? 0) + (v.extraDamage ?? 0) * (combat ? combat.exhaustPile.length : 0);
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+      break;
+    }
+    case 'bully': {
+      let vuln = 0;
+      if (combat) for (const e of combat.hittableEnemies()) vuln = Math.max(vuln, e.powerAmount('vulnerable'));
+      const base = (v.damage ?? 0) + (v.extraDamage ?? 0) * vuln;
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+      break;
+    }
+    case 'crimson_mantle':
+      ctx.CrimsonMantlePower = v.block;
+      break;
+    case 'cruelty':
+      ctx.CrueltyPower = v.bonus;
+      break;
+    case 'inferno':
+      ctx.InfernoPower = v.damage;
+      break;
+    case 'stone_armor':
+      ctx.PlatingPower = v.plating;
+      break;
+    case 'tank':
+      ctx.DamageIncrease = 0.5;
+      ctx.DamageDecrease = 0.5;
+      break;
+    case 'expect_a_fight': {
+      const str = combat ? combat.playerCreature.powerAmount('strength') : 0;
+      ctx.CalculatedBlock = Math.max(0, (v.block ?? 0) + (v.perStrength ?? 0) * str);
+      ctx.CalculationExtra = v.perStrength;
+      break;
+    }
+    case 'dominate':
+      ctx.StrengthPerVulnerable = 1;
+      break;
+    case 'fight_me':
+      ctx.EnemyStrength = 1;
+      break;
+    case 'demonic_shield':
+      ctx.CalculatedBlock = combat ? combat.playerCreature.block : 0;
+      break;
+    case 'tear_asunder':
+      ctx.CalculatedHits = combat ? 1 + combat.playerHpLossCountThisCombat() : 1;
+      break;
+    default:
+      break;
   }
   return ctx;
 }
@@ -156,9 +214,9 @@ export function officialCardTemplate(defId: string): string | undefined {
 function fxCardText(card: Pick<CardInst, 'defId' | 'upgraded' | 'vals'>, def: CardDef, withKeywords: boolean): string {
   const fxs = def.fx(card.vals, card.upgraded);
   const parts = fxs.map((f) => describeFx(f, card.vals)).filter((s) => s.length > 0);
-  if (withKeywords && def.keywords) {
-    for (const kw of def.keywords) {
-      if (kw === 'Exhaust' || kw === 'Ethereal' || kw === 'Innate' || kw === 'Retain' || kw === 'Unplayable') {
+  if (withKeywords) {
+    for (const kw of cardKeywords(card)) {
+      if (kw === 'Exhaust' || kw === 'Ethereal' || kw === 'Eternal' || kw === 'Innate' || kw === 'Retain' || kw === 'Unplayable') {
         const line = t(`kw.${kw}`);
         // Avoid duplicating the "Exhaust a card" wording for cards that mention exhaust in text.
         if (!(kw === 'Exhaust' && /exhaust/i.test(parts.join(' ')) && def.type === 'Skill' && card.defId === 'burning_pact')) {
@@ -182,8 +240,8 @@ export function cardText(
     const text = formatOfficial(tpl, cardFormatCtx(card, opts.combat ?? null), { locale, newline: ' ' });
     if (text !== null && text.length > 0) {
       let out = text;
-      if (opts.withKeywords && def.keywords) {
-        for (const kw of def.keywords) {
+      if (opts.withKeywords) {
+        for (const kw of cardKeywords(card)) {
           const title = t(`kw.${kw}`);
           // Keywords already highlighted in the description (e.g. "Exhaust your Hand") are not repeated.
           if (title && !out.toLowerCase().includes(title.toLowerCase())) out += ` ${title}`;
@@ -200,6 +258,15 @@ export function cardName(card: Pick<CardInst, 'defId' | 'upgraded'>): string {
   return card.upgraded ? `${base}+` : base;
 }
 
+/** Official Ancient (Neow etc.) name/epithet from ancients.json (falls back to locale dict). */
+export function ancientName(eventId: string): string {
+  return officialGet(getLocale(), `${eventId.toUpperCase()}.title`) ?? t(`event.${eventId}`);
+}
+
+export function ancientEpithet(eventId: string): string {
+  return officialGet(getLocale(), `${eventId.toUpperCase()}.epithet`) ?? '';
+}
+
 // ---------------------------------------------------------------------------
 // Official power / relic / potion text
 // ---------------------------------------------------------------------------
@@ -212,7 +279,7 @@ export function powerDesc(powerId: string, amount: number): string {
       Amount: amount,
       OnPlayer: true,
       DamageIncrease: 0.5,
-      DamageDecrease: 30,
+      DamageDecrease: 0.5,
       energyPrefix: 1,
     };
     for (const field of ['smartDescription', 'description']) {
@@ -220,7 +287,7 @@ export function powerDesc(powerId: string, amount: number): string {
       if (!tpl) continue;
       const text = formatOfficial(tpl, ctx, { locale });
       // Skip templates with placeholders we cannot fill (e.g. non-smart `description` left-overs).
-      if (text !== null && text.length > 0 && !/[{}]/.test(text)) return text;
+      if (text !== null && text.length > 0 && !/[{}[\]]/.test(text)) return text;
     }
   }
   return t(`power.desc.${powerId}`, { amount });
@@ -236,6 +303,35 @@ const RELIC_TEXT_VARS: Record<string, Record<string, number>> = {
   oddly_smooth_stone: { DexterityPower: 1 },
   anchor: { Block: 10 },
   blood_vial: { Heal: 2 },
+  // Neow relics
+  arcane_scroll: { Cards: 1 },
+  booming_conch: { Cards: 2, Energy: 1 },
+  fishing_rod: { Combats: 3 },
+  golden_pearl: { Gold: 150 },
+  kaleidoscope: { Cards: 2 },
+  lead_paperweight: {},
+  lost_coffer: {},
+  massive_scroll: {},
+  neows_torment: {},
+  new_leaf: { Cards: 1 },
+  phial_holster: { PotionSlots: 1, Potions: 2 },
+  precise_scissors: { Cards: 1 },
+  scroll_boxes: {},
+  winged_boots: { Rooms: 3 },
+  cursed_pearl: { Gold: 333 },
+  hefty_tablet: { Cards: 3 },
+  large_capsule: { Relics: 2 },
+  leafy_poultice: { MaxHp: 12 },
+  neows_bones: { Relics: 2, Curses: 1 },
+  precarious_shears: { Cards: 2, Damage: 16 },
+  silken_tress: {},
+  silver_crucible: { Cards: 3 },
+  lava_rock: { Relics: 2 },
+  neows_talisman: {},
+  nutritious_oyster: { MaxHp: 11 },
+  pomander: { Cards: 1 },
+  small_capsule: {},
+  stone_humidifier: { MaxHp: 5 },
 };
 
 export function relicDesc(relicId: string): string {

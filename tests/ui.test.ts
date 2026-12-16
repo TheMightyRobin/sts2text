@@ -17,6 +17,26 @@ async function cmd(app: GameApp, text: string): Promise<void> {
   await wait();
 }
 
+/** Answer Neow and clear any opening picker / reward room so the map is reachable. */
+async function passOpening(app: GameApp): Promise<void> {
+  const run = app.state.run!;
+  if (run.room?.type !== 'ancient') return;
+  await cmd(app, '1');
+  for (let i = 0; i < 16; i++) {
+    if (app.state.pending) {
+      await cmd(app, '1');
+      continue;
+    }
+    const cur = app.state.run!.room;
+    if (cur && cur.type === 'reward') {
+      if (!cur.reward.cardTaken) await cmd(app, 'skip');
+      await cmd(app, 'next');
+      continue;
+    }
+    break;
+  }
+}
+
 /** Start a seeded run and enter the first (guaranteed combat) room. */
 async function startCombat(seed = 'SMOKE1'): Promise<{ app: GameApp; combat: any }> {
   setLocale('en');
@@ -24,6 +44,7 @@ async function startCombat(seed = 'SMOKE1'): Promise<{ app: GameApp; combat: any
   await cmd(app, '');
   await cmd(app, `seed ${seed}`);
   await cmd(app, 'start');
+  await passOpening(app);
   await cmd(app, '1');
   const room = app.state.run!.room as any;
   expect(room?.type).toBe('combat');
@@ -59,10 +80,12 @@ describe('combined "card target" input', () => {
 
   it('re-submits "card target" when a target choice is already pending', async () => {
     const { app, combat } = await startCombat();
-    await cmd(app, '1');
+    const cardIdx = combat.hand.findIndex((c: any) => getCardDef(c.defId).target === 'AnyEnemy');
+    expect(cardIdx).toBeGreaterThanOrEqual(0);
+    await cmd(app, String(cardIdx + 1));
     expect(app.state.pending?.kind).toBe('target');
     const before = combat.enemies.map((e: any) => e.hp);
-    await cmd(app, '1 1');
+    await cmd(app, `${cardIdx + 1} 1`);
     expect(app.state.pending).toBeNull();
     expect(combat.enemies[0].hp).toBeLessThan(before[0]);
   });
@@ -75,6 +98,8 @@ describe('map rendering', () => {
     await cmd(app, '');
     await cmd(app, 'seed SMOKE1');
     await cmd(app, 'start');
+    await passOpening(app);
+    expect(app.state.run!.room).toBeNull();
     const ansi = renderFrame(app.state, 120, 46).toAnsi('#0a0a0a');
     // box-drawing edges: verticals plus at least one corner / junction run
     expect(ansi).toContain('│');
@@ -88,6 +113,8 @@ describe('map rendering', () => {
     await cmd(app, '');
     await cmd(app, 'seed SMOKE1');
     await cmd(app, 'start');
+    await passOpening(app);
+    expect(app.state.run!.room).toBeNull();
     expect(renderFrame(app.state, 100, 26).toAnsi('#0a0a0a').length).toBeGreaterThan(100);
   });
 });

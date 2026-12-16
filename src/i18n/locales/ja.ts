@@ -110,6 +110,7 @@ const ja = {
 
   'kw.Exhaust': '除外。',
   'kw.Ethereal': 'エセリアル。',
+  'kw.Eternal': '永劫。',
   'kw.Innate': '固有。',
   'kw.Retain': '保留。',
   'kw.Unplayable': 'プレイ不可。',
@@ -194,6 +195,14 @@ const ja = {
 
   'pick.upgrade': 'アップグレードするカードを選択',
   'pick.exhaust': '除外するカードを選択',
+  'pick.transform': '変化させるカードを選択',
+  'pick.rare': 'レアカードを選択',
+  'pick.discardToHand': '捨て札から手札に加えるカードを選択',
+  'fx.discardToHand': '捨て札から最大{v}枚のカードを手札に加える。',
+  'event.choose': 'ネオウの祝福です。1つ選択してください：',
+  'event.blessing': '祝福',
+  'event.cursed': '呪い',
+  'event.chooseHint': '1-3を入力して祝福を選択。',
   'pick.headbutt': '山札の一番上に置くカードを選択',
   'pick.smith': 'アップグレードするカードを選択',
   'pick.remove': '削除するカードを選択',

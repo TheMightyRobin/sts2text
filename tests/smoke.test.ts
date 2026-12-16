@@ -20,6 +20,26 @@ async function cmd(app: GameApp, text: string): Promise<void> {
   await wait(6);
 }
 
+/** Answer Neow and clear any opening picker / reward room so the map is reachable. */
+async function passOpening(app: GameApp): Promise<void> {
+  const run = app.state.run!;
+  if (run.room?.type !== 'ancient') return;
+  await cmd(app, '1');
+  for (let i = 0; i < 16; i++) {
+    if (app.state.pending) {
+      await cmd(app, '1');
+      continue;
+    }
+    const cur = app.state.run!.room;
+    if (cur && cur.type === 'reward') {
+      if (!cur.reward.cardTaken) await cmd(app, 'skip');
+      await cmd(app, 'next');
+      continue;
+    }
+    break;
+  }
+}
+
 describe('GameApp headless smoke test', () => {
   it('boots, starts a seeded run, fights a combat and renders every state', async () => {
     setLocale('en');
@@ -32,6 +52,8 @@ describe('GameApp headless smoke test', () => {
     expect(app.state.phase).toBe('run');
     const run = app.state.run!;
     expect(run.seedString).toBe('SMOKE1');
+    await passOpening(app);
+    expect(run.room).toBeNull();
 
     const mapFrame = renderApp(app.state, 120, 36);
     expect(mapFrame.length).toBeGreaterThan(100);
@@ -119,6 +141,7 @@ describe('GameApp headless smoke test', () => {
       await cmd(app, '');
       await cmd(app, 'seed LOC');
       await cmd(app, 'start');
+      await passOpening(app);
       const frame = renderApp(app.state, 110, 34);
       expect(frame.length).toBeGreaterThan(100);
       await cmd(app, '1');

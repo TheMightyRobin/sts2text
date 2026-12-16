@@ -1,4 +1,4 @@
-import type { PlayCtx, PlayCheckCtx, CostCtx } from './combat';
+import type { PlayCtx, PlayCheckCtx, CostCtx, CardInst } from './combat';
 /**
  * Shared type definitions for the game engine and content definitions.
  * Everything in this file is type-only (no runtime imports) to keep module graphs acyclic.
@@ -21,9 +21,9 @@ export function isPoweredBlock(props: number): boolean {
 }
 
 export type CardType = 'Attack' | 'Skill' | 'Power' | 'Status' | 'Curse';
-export type CardRarity = 'Basic' | 'Common' | 'Uncommon' | 'Rare' | 'Status' | 'Curse' | 'Special';
+export type CardRarity = 'Basic' | 'Common' | 'Uncommon' | 'Rare' | 'Ancient' | 'Status' | 'Curse' | 'Special';
 export type TargetType = 'AnyEnemy' | 'AllEnemies' | 'Self' | 'RandomEnemy' | 'AnyAlly';
-export type CardKeyword = 'Exhaust' | 'Ethereal' | 'Innate' | 'Retain' | 'Unplayable';
+export type CardKeyword = 'Exhaust' | 'Ethereal' | 'Eternal' | 'Innate' | 'Retain' | 'Unplayable';
 export type CardTag = 'Strike' | 'Defend';
 export type PileType = 'draw' | 'hand' | 'discard' | 'exhaust' | 'play' | 'none';
 
@@ -56,6 +56,12 @@ export interface CardDef {
   /** -1 means X cost. */
   cost: number;
   keywords?: CardKeyword[];
+  /** Keywords added when upgraded (e.g. Innate). */
+  upgradeAddKeywords?: CardKeyword[];
+  /** Keywords removed when upgraded (e.g. Exhaust). */
+  upgradeRemoveKeywords?: CardKeyword[];
+  /** Multiplayer-only cards never appear in single-player rewards/generation. */
+  multiplayerOnly?: boolean;
   tags?: CardTag[];
   /** Numeric parameters before upgrade. */
   base: Record<string, number>;
@@ -67,6 +73,12 @@ export interface CardDef {
   fx: (vals: Record<string, number>, upgraded: boolean) => Fx[];
   /** Play effect. */
   play?: (ctx: PlayCtx) => Promise<void> | void;
+  /** Hook fired when this card is exhausted (Drum of Battle etc.). */
+  onExhaust?: (c: any, card: CardInst) => Promise<void> | void;
+  /** End-of-turn auto-post-play hook (Howl from Beyond etc.). */
+  onAutoPostPlay?: (c: any, card: CardInst) => Promise<void> | void;
+  /** Fires while this card sits in hand at player turn end (Infection). */
+  onTurnEndInHand?: (c: any, card: CardInst) => Promise<void> | void;
   /** Extra conditions to play (besides cost/energy). Return null when playable, else an i18n reason key. */
   canPlay?: (ctx: PlayCheckCtx) => string | null;
   /** Effective cost override (called with already-resolved cost, after upgrade). */
@@ -86,6 +98,8 @@ export interface PowerDef {
   // --- hooks ---
   modifyDamageAdditive?: (c: any, p: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
   modifyDamageMultiplicative?: (c: any, p: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
+  /** Hard cap on incoming damage after multiplicative modifiers (Intangible). */
+  modifyDamageCap?: (c: any, p: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
   modifyBlockAdditive?: (c: any, p: any, target: any, amount: number, props: number, card: any) => number;
   modifyBlockMultiplicative?: (c: any, p: any, target: any, amount: number, props: number, card: any) => number;
   shouldDraw?: (c: any, p: any, fromHandDraw: boolean) => boolean;
@@ -99,6 +113,10 @@ export interface PowerDef {
   afterCardDrawn?: (c: any, p: any, card: any, fromHandDraw: boolean) => Promise<void> | void;
   afterDamageReceived?: (c: any, p: any, target: any, result: any, props: number, dealer: any, card: any) => Promise<void> | void;
   afterDamageGiven?: (c: any, p: any, dealer: any, result: any, props: number, target: any, card: any) => Promise<void> | void;
+  /** Fired once per damage call after all targets resolved (Vigor consumption). */
+  afterDamageDealt?: (c: any, p: any, dealer: any, props: number) => Promise<void> | void;
+  /** Fired on surviving enemies when another enemy dies (Ravenous). */
+  afterAllyDied?: (c: any, p: any, dead: any) => Promise<void> | void;
   afterBlockGained?: (c: any, p: any, creature: any, amount: number, props: number, card: any) => Promise<void> | void;
   afterBlockBroken?: (c: any, p: any, creature: any, dealer: any) => Promise<void> | void;
   afterSideTurnStart?: (c: any, p: any, side: Side, participants: any[]) => Promise<void> | void;
@@ -111,6 +129,18 @@ export interface PowerDef {
   afterBlockCleared?: (c: any, p: any, creature: any) => Promise<void> | void;
   /** Prevents death. Return true if death is prevented (and handle side effects). */
   preventDeath?: (c: any, p: any) => boolean;
+  /** Modify max energy (Pyre). Returns the bonus added to the base max energy. */
+  modifyMaxEnergy?: (c: any, p: any) => number;
+  /** Extra times a card is played (One-Two Punch). */
+  modifyCardPlayCount?: (c: any, p: any, card: any) => number;
+  /** Fired after any power is applied (Vicious). */
+  afterPowerApplied?: (c: any, p: any, target: any, powerId: string, amount: number, applier: any) => Promise<void> | void;
+  /** Caps unblocked HP loss per hit (SlipperyPower). */
+  modifyHpLost?: (c: any, p: any, target: any, amount: number, props: number, dealer: any) => number | null | undefined;
+  /** Return a reason key when this power forbids playing the card (RingingPower). */
+  canPlay?: (c: any, p: any, card: CardInst) => string | null | undefined;
+  /** Override where a played card goes instead of its default pile (Corruption). */
+  modifyPlayResultPile?: (c: any, p: any, card: any, defaultPile: string) => string | null;
   /** Data for description rendering: {amount} is p.amount. */
   describesPower?: string; // power id used for keyword lookup (defaults to id)
 }
@@ -127,7 +157,12 @@ export interface RelicDef {
   afterSideTurnEnd?: (c: any, r: any, side: Side, participants: any[]) => Promise<void> | void;
   modifyDamageAdditive?: (c: any, r: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
   modifyBlockAdditive?: (c: any, r: any, target: any, amount: number, props: number, card: any) => number;
-  onRest?: (run: any) => void;
+  /** Adjust the number of cards drawn at the start of the player's turn. */
+  modifyHandDraw?: (c: any, r: any, count: number) => number;
+  /** One-shot pickup effect (Neow relics etc.). Awaited by RunState.obtainRelic. */
+  onObtain?: (run: any, r: any) => Promise<void> | void;
+  /** Called after resting at a rest site (restHeal). */
+  onRest?: (run: any, r: any) => Promise<void> | void;
 }
 
 export type MonsterMoveFn = (c: any, m: any, targets: any[]) => Promise<void> | void;

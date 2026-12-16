@@ -110,6 +110,7 @@ const de = {
 
   'kw.Exhaust': 'Erschöpft.',
   'kw.Ethereal': 'Ätherisch.',
+  'kw.Eternal': 'Ewig.',
   'kw.Innate': 'Angeboren.',
   'kw.Retain': 'Behalten.',
   'kw.Unplayable': 'Nicht spielbar.',
@@ -194,6 +195,14 @@ const de = {
 
   'pick.upgrade': 'Wähle eine Karte zum Verbessern',
   'pick.exhaust': 'Wähle eine Karte zum Erschöpfen',
+  'pick.transform': 'Karte zum Verwandel wählen',
+  'pick.rare': 'Seltene Karte wählen',
+  'pick.discardToHand': 'Karte vom Ablagestapel auf die Hand nehmen',
+  'fx.discardToHand': 'Nimm bis zu {v} Karten vom Ablagestapel auf die Hand.',
+  'event.choose': 'Neow gewährt einen Segen. Wähle einen:',
+  'event.blessing': 'Segen',
+  'event.cursed': 'Fluch',
+  'event.chooseHint': 'Tippe 1-3, um einen Segen zu wählen.',
   'pick.headbutt': 'Wähle eine Karte für die Spitze des Ziehstapels',
   'pick.smith': 'Wähle eine Karte zum Verbessern',
   'pick.remove': 'Wähle eine Karte zum Entfernen',

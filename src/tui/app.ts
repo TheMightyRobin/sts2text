@@ -30,6 +30,7 @@ export type Pending =
   | { kind: 'target'; card: CardInst }
   | { kind: 'potionTarget'; slot: number }
   | { kind: 'cardPick'; purpose: string; cards: CardInst[]; resolve: (c: CardInst | null) => void }
+  | { kind: 'bundlePick'; bundles: CardInst[][]; resolve: (b: CardInst[] | null) => void }
   | { kind: 'smith' }
   | { kind: 'remove' }
   /** Reward room: all potion slots are full — choose which potion to discard for the reward. */
@@ -176,6 +177,7 @@ export class GameApp {
     if (!p) return;
     this.state.pending = null;
     if (p.kind === 'cardPick') p.resolve(null);
+    if (p.kind === 'bundlePick') p.resolve(null);
     this.info(t('ui.cancelled'));
     this.refresh();
   }
@@ -187,7 +189,16 @@ export class GameApp {
     return {
       chooseCard: (purpose: string, cards: CardInst[]) =>
         new Promise<CardInst | null>((resolve) => {
+          // A picker needs keyboard input, so never keep the app locked busy while waiting.
+          this.state.busy = false;
           this.state.pending = { kind: 'cardPick', purpose, cards, resolve };
+          this.state.overlay = null;
+          this.refresh();
+        }),
+      chooseBundle: (bundles: CardInst[][]) =>
+        new Promise<CardInst[] | null>((resolve) => {
+          this.state.busy = false;
+          this.state.pending = { kind: 'bundlePick', bundles, resolve };
           this.state.overlay = null;
           this.refresh();
         }),
@@ -339,6 +350,9 @@ export class GameApp {
       return;
     }
     switch (run.room.type) {
+      case 'ancient':
+        await this.handleAncient(run, cmd, arg);
+        return;
       case 'combat':
         await this.handleCombat(run.room.combat, cmd, raw, arg, parts);
         return;
@@ -493,6 +507,18 @@ export class GameApp {
       this.refresh();
       return;
     }
+    if (p.kind === 'bundlePick') {
+      const bundle = p.bundles[n - 1];
+      if (!bundle) {
+        this.error(t('ui.outOfRange'));
+        this.refresh();
+        return;
+      }
+      this.state.pending = null;
+      p.resolve(bundle);
+      this.refresh();
+      return;
+    }
     if (p.kind === 'target') {
       const enemies = run.room?.type === 'combat' ? run.room.combat.hittableEnemies() : [];
       const target = enemies[n - 1];
@@ -569,6 +595,35 @@ export class GameApp {
       return;
     }
     void raw;
+  }
+
+  // -------------------------------------------------------------------------
+  // Ancient (Neow) starting event
+  // -------------------------------------------------------------------------
+  private async handleAncient(run: RunState, cmd: string, arg: string): Promise<void> {
+    const room = run.room;
+    if (!room || room.type !== 'ancient') return;
+    let n = -1;
+    if (/^\d+$/.test(cmd)) n = Number(cmd);
+    else if ((cmd === 'choose' || cmd === 'take' || cmd === 'pick' || cmd === 'blessing' || cmd === 'c') && /^\d+$/.test(arg)) {
+      n = Number(arg);
+    }
+    if (n < 1 || n > room.ancient.options.length) {
+      this.error(t('event.chooseHint'));
+      this.refresh();
+      return;
+    }
+    this.state.message = '';
+    const relicId = await run.chooseNeow(n - 1);
+    if (!relicId) {
+      this.error(t('ui.outOfRange'));
+      this.refresh();
+      return;
+    }
+    this.ok(t('reward.relic', { relic: t(`relic.${relicId}`) }));
+    if (run.room?.type === 'reward') this.state.roomMessage = t('reward.title');
+    else this.state.roomMessage = '';
+    this.refresh();
   }
 
   // -------------------------------------------------------------------------

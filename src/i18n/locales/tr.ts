@@ -110,6 +110,7 @@ const tr = {
 
   'kw.Exhaust': 'Tüketim.',
   'kw.Ethereal': 'Eterik.',
+  'kw.Eternal': 'Sonsuz.',
   'kw.Innate': 'Doğuştan.',
   'kw.Retain': 'Saklama.',
   'kw.Unplayable': 'Oynanamaz.',
@@ -194,6 +195,14 @@ const tr = {
 
   'pick.upgrade': 'Geliştirilecek kartı seç',
   'pick.exhaust': 'Tüketilecek kartı seç',
+  'pick.transform': 'Dönüştürülecek kartı seç',
+  'pick.rare': 'Bir nadir kart seç',
+  'pick.discardToHand': 'Iskarta destesinden ele alınacak kartı seç',
+  'fx.discardToHand': 'Iskarta destesinden en fazla {v} kartı eline al.',
+  'event.choose': 'Neow bir lütuf sunuyor. Birini seç:',
+  'event.blessing': 'Lütuf',
+  'event.cursed': 'Lanet',
+  'event.chooseHint': 'Bir lütuf seçmek için 1-3 yaz.',
   'pick.headbutt': 'Çekme destesinin en üstüne konacak kartı seç',
   'pick.smith': 'Geliştirilecek kartı seç',
   'pick.remove': 'Kaldırılacak kartı seç',

@@ -6,6 +6,8 @@
 
 import { localeName, t } from '../i18n';
 import {
+  ancientEpithet,
+  ancientName,
   cardName,
   cardText,
   cardTypeIcon,
@@ -88,6 +90,9 @@ function intentText(m: MonsterInst | null | undefined, target: Creature): string
         break;
       case 'sleep':
         parts.push(t('intent.sleep'));
+        break;
+      case 'summon':
+        parts.push(t('intent.summon'));
         break;
       case 'stun':
         parts.push(t('intent.stun'));
@@ -173,6 +178,10 @@ function drawRoomBar(s: Screen, state: AppState): void {
   } else if (room.type === 'combat') {
     title = `${t('room.' + (room.combat.roomType as any))} — ${t(`encounter.${room.encounter.id}`)}`;
     tone = C.red;
+  } else if (room.type === 'ancient') {
+    const ep = ancientEpithet(room.ancient.eventId);
+    title = `✦ ${ancientName(room.ancient.eventId)}${ep ? ` — ${ep}` : ''}`;
+    tone = C.gold;
   } else if (room.type === 'reward') title = t('reward.title');
   else if (room.type === 'rest') title = t('rest.title');
   else if (room.type === 'shop') title = t('shop.title');
@@ -555,7 +564,7 @@ function drawEnemies(s: Screen, combat: Combat, x: number, y: number, w: number,
 function cardLine(s: Screen, card: CardInst, x: number, y: number, maxX: number, opts: { index?: number; selected?: boolean; dim?: boolean; showCost?: boolean } = {}): number {
   const def = getCardDef(card.defId);
   const name = cardName(card);
-  const cost = opts.showCost === false ? '' : `[${costLabel(card.cost)}] `;
+  const cost = opts.showCost === false ? '' : def.type === 'Curse' ? '    ' : `[${costLabel(card.cost)}] `;
   const typeIcon = cardTypeIcon(def.type);
   const typeColor = def.type === 'Attack' ? C.red : def.type === 'Skill' ? C.blue : def.type === 'Power' ? C.gold : C.gray;
   let cx = x;
@@ -813,6 +822,37 @@ function drawShop(s: Screen, state: AppState, x: number, y: number, w: number, h
   s.put(cx, y + h - 2, t('shop.hint'), { fg: C.dim }, x + w - 2);
 }
 
+function drawAncient(s: Screen, state: AppState, x: number, y: number, w: number, h: number): void {
+  const run = state.run!;
+  const room = run.room as Extract<RoomState, { type: 'ancient' }>;
+  const ep = ancientEpithet(room.ancient.eventId);
+  const title = `✦ ${ancientName(room.ancient.eventId)}${ep ? ` — ${ep}` : ''}`;
+  s.box(x, y, w, h, title, {}, { fg: C.gold, bold: true });
+  const lx = x + 3;
+  const maxX = x + w - 2;
+  const maxY = y + h - 2;
+  let cy = y + 2;
+  const putWrapped = (text: string, st: any, indent: number) => {
+    for (const ln of wrapText(text, w - 6 - indent)) {
+      if (cy >= maxY) return;
+      s.put(lx + indent, cy++, ln, st, maxX);
+    }
+  };
+  putWrapped(t('event.choose'), { fg: C.dim }, 0);
+  cy++;
+  for (let i = 0; i < room.ancient.options.length; i++) {
+    if (cy >= maxY) break;
+    const opt = room.ancient.options[i]!;
+    const label = t(opt.kind === 'cursed' ? 'event.cursed' : 'event.blessing');
+    let cx = s.put(lx, cy, `[${i + 1}] `, { fg: C.gold, bold: true }, maxX);
+    cx = s.put(cx, cy, t(`relic.${opt.relicId}`), { fg: opt.kind === 'cursed' ? C.red : C.cyan, bold: true }, maxX);
+    s.put(cx + 2, cy, `(${label})`, { fg: opt.kind === 'cursed' ? C.red : C.dim, dim: opt.kind !== 'cursed' }, maxX);
+    cy++;
+    putWrapped(relicDesc(opt.relicId), { fg: C.fg }, 4);
+    cy++;
+  }
+}
+
 function drawSimpleRoom(s: Screen, lines: [string, string][], title: string, tone: string, x: number, y: number, w: number, h: number, hint?: string): void {
   s.box(x, y, w, h, title, {}, { fg: tone, bold: true });
   let cy = y + 2;
@@ -883,7 +923,7 @@ function drawOverlay(s: Screen, state: AppState, x: number, y: number, w: number
     if (ov.kind === 'pile') {
       for (const c of cards) {
         const def = getCardDef(c.defId);
-        lines.push({ text: `${costLabel(c.cost)} ${cardTypeIcon(def.type)} ${cardName(c)} — ${cardText(c)}`, st: { fg: C.fg } });
+        lines.push({ text: `${def.type === 'Curse' ? '–' : costLabel(c.cost)} ${cardTypeIcon(def.type)} ${cardName(c)} — ${cardText(c)}`, st: { fg: C.fg } });
       }
     } else {
       // deck: grouped list
@@ -895,7 +935,7 @@ function drawOverlay(s: Screen, state: AppState, x: number, y: number, w: number
       for (const c of deck) {
         const def = getCardDef(c.defId);
         lines.push({
-          text: `${costLabel(c.cost)} ${cardTypeIcon(def.type)} ${cardName(c)} (${def.rarity}) — ${cardText(c)}`,
+          text: `${def.type === 'Curse' ? '–' : costLabel(c.cost)} ${cardTypeIcon(def.type)} ${cardName(c)} (${def.rarity}) — ${cardText(c)}`,
           st: { fg: C.fg },
         });
       }
@@ -972,6 +1012,25 @@ function drawPending(s: Screen, state: AppState, x: number, y: number, w: number
     s.put(x + 2, cy, '0 — ' + t('ui.cancelled'), { fg: C.dim }, x + w - 1);
     return;
   }
+  if (p.kind === 'bundlePick') {
+    s.box(x, y, w, h, t('pick.bundle'), { bg: '#11100e' }, { fg: C.gold, bold: true });
+    const maxY = y + h - 2;
+    let cy = y + 1;
+    for (let i = 0; i < p.bundles.length && cy < maxY; i++) {
+      const bundle = p.bundles[i]!;
+      const names = bundle.map((c) => cardName(c)).join(', ');
+      s.put(x + 2, cy++, `${i + 1}. ${names}`, { fg: C.white, bold: true }, x + w - 1);
+      for (const c of bundle) {
+        if (cy >= maxY) break;
+        const body = cardText(c, { withKeywords: false });
+        s.put(x + 5, cy, truncate(`[${costLabel(c.cost)}] ${cardName(c)} — ${body}`, w - 8), { fg: C.dim }, x + w - 1);
+        cy++;
+      }
+      cy++;
+    }
+    s.put(x + 2, maxY, t('pick.cancelHint'), { fg: C.dim }, x + w - 1);
+    return;
+  }
   if (p.kind === 'cardPick' || p.kind === 'smith' || p.kind === 'remove') {
     let title = '';
     let cards: CardInst[] = [];
@@ -1042,6 +1101,8 @@ function hintFor(state: AppState): string {
     return `${t('map.choose')}  ${list}`;
   }
   switch (room.type) {
+    case 'ancient':
+      return t('event.chooseHint');
     case 'combat': {
       if (room.combat.phase === 'over') return t('ui.busy');
       if (room.combat.phase === 'enemy') return t('ui.busy');
@@ -1139,6 +1200,9 @@ function drawRoom(s: Screen, state: AppState, room: RoomState | null, x: number,
   const rx = x + pad;
   const rw = w - pad * 2;
   switch (room.type) {
+    case 'ancient':
+      drawAncient(s, state, rx, y, rw, h);
+      return;
     case 'combat':
       drawCombat(s, state, x, y, w, h);
       return;

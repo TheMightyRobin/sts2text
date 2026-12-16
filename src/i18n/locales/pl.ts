@@ -110,6 +110,7 @@ const pl = {
 
   'kw.Exhaust': 'Wykluczenie.',
   'kw.Ethereal': 'Eteryczna.',
+  'kw.Eternal': 'Wieczna.',
   'kw.Innate': 'Wrodzona.',
   'kw.Retain': 'Zachowanie.',
   'kw.Unplayable': 'Nie do zagrania.',
@@ -194,6 +195,14 @@ const pl = {
 
   'pick.upgrade': 'Wybierz kartę do ulepszenia',
   'pick.exhaust': 'Wybierz kartę do wykluczenia',
+  'pick.transform': 'Wybierz kartę do przemiany',
+  'pick.rare': 'Wybierz rzadką kartę',
+  'pick.discardToHand': 'Wybierz kartę ze stosu odrzuconych do ręki',
+  'fx.discardToHand': 'Dodaj do ręki do {v} kart ze stosu odrzuconych.',
+  'event.choose': 'Neow udziela błogosławieństwa. Wybierz jedno:',
+  'event.blessing': 'Błogosławieństwo',
+  'event.cursed': 'Klątwa',
+  'event.chooseHint': 'Wpisz 1-3, aby wybrać błogosławieństwo.',
   'pick.headbutt': 'Wybierz kartę na wierzch talii',
   'pick.smith': 'Wybierz kartę do ulepszenia',
   'pick.remove': 'Wybierz kartę do usunięcia',

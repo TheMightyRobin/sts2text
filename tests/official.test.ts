@@ -113,6 +113,13 @@ describe('official localization data', () => {
         setLocale(l.code);
         for (const id of CARD_IDS) {
           const def = getCardDef(id);
+          // Keyword-only cards (curses/statuses like Ascender's Bane) have an official empty description.
+          const raw = officialGet(l.code, `${OFFICIAL_CARDS[id]}.description`);
+          if (raw === undefined) {
+            failures.push(`${l.code} ${id}: no official template`);
+            continue;
+          }
+          if (raw === '') continue;
           const tpl = officialCardTemplate(id);
           if (!tpl) {
             failures.push(`${l.code} ${id}: no official template`);

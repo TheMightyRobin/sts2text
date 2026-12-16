@@ -110,6 +110,7 @@ const ptBR = {
 
   'kw.Exhaust': 'Exaurir.',
   'kw.Ethereal': 'Etérea.',
+  'kw.Eternal': 'Perpétua.',
   'kw.Innate': 'Inata.',
   'kw.Retain': 'Reter.',
   'kw.Unplayable': 'Não jogável.',
@@ -194,6 +195,14 @@ const ptBR = {
 
   'pick.upgrade': 'Escolha uma carta para melhorar',
   'pick.exhaust': 'Escolha uma carta para exaurir',
+  'pick.transform': 'Escolha uma carta para transformar',
+  'pick.rare': 'Escolha uma carta rara',
+  'pick.discardToHand': 'Escolha uma carta da pilha de descarte para a mão',
+  'fx.discardToHand': 'Coloque até {v} cartas do descarte na sua mão.',
+  'event.choose': 'Neow concede uma bênção. Escolha uma:',
+  'event.blessing': 'Bênção',
+  'event.cursed': 'Maldição',
+  'event.chooseHint': 'Digite 1-3 para escolher uma bênção.',
   'pick.headbutt': 'Escolha uma carta para pôr no topo da pilha de compra',
   'pick.smith': 'Escolha uma carta para melhorar',
   'pick.remove': 'Escolha uma carta para remover',

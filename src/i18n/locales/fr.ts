@@ -110,6 +110,7 @@ const fr = {
 
   'kw.Exhaust': 'Épuisement.',
   'kw.Ethereal': 'Éthéré.',
+  'kw.Eternal': 'Éternel.',
   'kw.Innate': 'Inné.',
   'kw.Retain': 'Conservé.',
   'kw.Unplayable': 'Injouable.',
@@ -194,6 +195,14 @@ const fr = {
 
   'pick.upgrade': 'Choisissez une carte à améliorer',
   'pick.exhaust': 'Choisissez une carte à épuiser',
+  'pick.transform': 'Choisissez une carte à transformer',
+  'pick.rare': 'Choisissez une carte rare',
+  'pick.discardToHand': 'Choisissez une carte de la défausse à mettre en main',
+  'fx.discardToHand': 'Mettez jusqu’à {v} cartes de la défausse dans votre main.',
+  'event.choose': 'Neow accorde une bénédiction. Choisissez-en une :',
+  'event.blessing': 'Bénédiction',
+  'event.cursed': 'Malédiction',
+  'event.chooseHint': 'Tapez 1-3 pour choisir une bénédiction.',
   'pick.headbutt': 'Choisissez une carte à placer au-dessus de la pioche',
   'pick.smith': 'Choisissez une carte à améliorer',
   'pick.remove': 'Choisissez une carte à retirer',
