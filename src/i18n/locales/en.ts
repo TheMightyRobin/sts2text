@@ -458,6 +458,8 @@ const en = {
   'card.juggernaut': 'Juggernaut',
   'card.dark_embrace': 'Dark Embrace',
   'card.slimed': 'Slimed',
+  'card.burn': 'Burn',
+  'card.wither': 'Wither',
 
   'power.desc.imbalanced': 'When this creature attacks and the attack is fully blocked, it becomes off balance.',
   'power.desc.reattach': 'Reattaches after dying with {amount} HP unless every segment is dead.',
@@ -482,6 +484,23 @@ const en = {
   'power.desc.burrowed': 'Keeps its Block. Breaking its Block stuns it and removes Burrowed.',
   'power.desc.sandpit': 'After {amount} turns, the player is buried alive. Frantic Escape delays this by 1.',
   'reason.sloth': 'You can only play {n} cards this turn.',
+  'power.desc.stock': 'When killed, a new Axebot is summoned in its place.',
+  'power.desc.galvanic': 'Power cards played deal {amount} damage to you.',
+  'power.desc.soar': 'Receives 50% less attack damage until it lands.',
+  'power.desc.hex': 'While Spectral Knight is alive, ALL your cards are Ethereal.',
+  'power.desc.dampen': 'While Magi Knight is alive, ALL your cards are Downgraded.',
+  'power.desc.paper_cuts': 'Whenever this creature deals unblocked attack damage to you, you lose {amount} Max HP.',
+  'power.desc.rampart': 'At the start of the player\'s turn, Turret Operator gains {amount} Block.',
+  'power.desc.possess_strength': 'When killed, return all stolen Strength to the player.',
+  'power.desc.possess_speed': 'When killed, return all stolen Dexterity to the player.',
+  'power.desc.withering_presence': 'Every {amount} cards you play, add a Wither to your Hand.',
+  'power.desc.adaptable': 'When this creature would be defeated, it instead revives even stronger.',
+  'power.desc.painful_stabs': 'Shuffle {amount} Wound into your Discard Pile each time you receive unblocked attack damage.',
+  'power.desc.nemesis': 'At the end of every other turn, gains Intangible 1.',
+  'power.desc.enrage': 'Whenever you play a Skill, gains {amount} Strength.',
+  'power.desc.chains_of_binding': 'The first {amount} cards drawn each turn are Bound.',
+  'power.desc.high_voltage': 'At the end of this creature\'s turn, it gains {amount} Strength.',
+  'reason.bound': 'You cannot play another Bound card this turn.',
 } as const;
 
 export default en;

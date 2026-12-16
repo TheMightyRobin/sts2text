@@ -127,6 +127,8 @@ export interface PowerDef {
   /** Called when owner's HP drops from any source (after damage resolution). */
   onOwnerLostHp?: (c: any, p: any, amount: number) => Promise<void> | void;
   afterDeath?: (c: any, p: any, result: any) => Promise<void> | void;
+  /** Fired on every power of a living creature whenever any enemy dies (Hex, Dampen casters). */
+  afterAnyDeath?: (c: any, p: any, dead: any) => Promise<void> | void;
   afterAutoPostPlay?: (c: any, p: any) => Promise<void> | void;
   afterBlockCleared?: (c: any, p: any, creature: any) => Promise<void> | void;
   /** Prevents death. Return true if death is prevented (and handle side effects). */

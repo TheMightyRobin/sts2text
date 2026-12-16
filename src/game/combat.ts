@@ -706,8 +706,9 @@ export class Combat {
     }
     if (this.checkWin()) return;
 
-    // Ethereal cards exhaust; hand flush.
-    for (const card of this.hand.filter((c) => cardHasKeyword(c, 'Ethereal'))) {
+    // Ethereal cards exhaust; hand flush. HexPower makes ALL the player's cards Ethereal.
+    const hexed = this.playerCreature.hasPower('hex');
+    for (const card of this.hand.filter((c) => hexed || cardHasKeyword(c, 'Ethereal'))) {
       await this.exhaustCard(card, true);
     }
     if (this.checkWin()) return;
@@ -742,7 +743,11 @@ export class Combat {
     if (this.checkWin()) return;
 
     for (const enemy of [...this.enemies]) {
-      if (!enemy.alive) continue;
+      if (!enemy.alive) {
+        // Dead creatures stay in combat when their death was prevented (Test Subject revives by performing
+        // RESPAWN_MOVE while at 0 HP, mirroring ExecuteEnemyTurn's ShouldCreatureBeRemovedFromCombatAfterDeath).
+        if (!(enemy.reviving && enemy.monster?.defId === 'test_subject')) continue;
+      }
       const m = enemy.monster!;
       if (m.spawnedThisTurn) continue;
       if (!m.nextMove) continue;
@@ -760,6 +765,8 @@ export class Combat {
     // IllusionPower: dead illusions revive at the end of the enemy side's turn.
     for (const e of this.enemies) {
       if (e.reviving && !e.alive) {
+        // Test Subject revives by acting (RESPAWN_MOVE), never through the generic end-of-turn revive.
+        if (e.monster?.defId === 'test_subject') continue;
         e.reviving = false;
         if (e.monster?.defId.startsWith('decimillipede')) {
           // ReattachPower.DoReattach: heals 25 HP instead of returning at full health.
@@ -1210,12 +1217,25 @@ export class Combat {
     }
     target.powers = [];
     target.block = 0;
-    // Notify surviving enemies that an ally died (RavenousPower).
+    // Notify surviving enemies that an ally died (RavenousPower / Queen's AfterDeath).
     for (const other of [...this.enemies]) {
       if (other === target || !other.alive) continue;
       for (const pw of [...other.powers]) {
         const pd = getPowerDef(pw.defId);
         if (pd.afterAllyDied) await pd.afterAllyDied(this, pw, target);
+      }
+      const om = other.monster;
+      if (om) {
+        const md = getMonsterDef(om.defId);
+        if (md.afterAllyDied) await md.afterAllyDied(this, om, target);
+      }
+    }
+    // Any-death notifications on every living creature's powers (Hex, Dampen casters).
+    for (const other of [this.playerCreature, ...this.enemies]) {
+      if (other === target || !other.alive) continue;
+      for (const pw of [...other.powers]) {
+        const pd = getPowerDef(pw.defId);
+        if (pd.afterAnyDeath) await pd.afterAnyDeath(this, pw, target);
       }
     }
     // Minions abandon combat when their leader dies (no non-minion enemy left alive).

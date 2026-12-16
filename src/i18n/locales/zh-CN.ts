@@ -433,6 +433,8 @@ const zhCN = {
   'card.juggernaut': '势不可挡',
   'card.dark_embrace': '黑暗之拥',
   'card.slimed': '黏液',
+  'card.burn': '灼伤',
+  'card.wither': '凋零',
 
   'power.desc.imbalanced': '该生物的攻击被完全格挡时，它会失去平衡。',
   'power.desc.reattach': '死亡后若还有其他节段存活，会以 {amount} 点生命重新接合。',
@@ -457,6 +459,23 @@ const zhCN = {
   'power.desc.burrowed': '格挡不会被清除。格挡被击破时会被眩晕并移除潜伏。',
   'power.desc.sandpit': '{amount} 回合后玩家会被活埋。狂乱逃生可使其延后 1 回合。',
   'reason.sloth': '你本回合最多只能打出 {n} 张牌。',
+  'power.desc.stock': '被击杀时，会在原位召唤一只新的机械斧。',
+  'power.desc.galvanic': '你每打出一张能力牌，受到 {amount} 点伤害。',
+  'power.desc.soar': '落地前受到的攻击伤害减少 50%。',
+  'power.desc.hex': '幽灵骑士存活期间，你的所有牌都获得虚无。',
+  'power.desc.dampen': '魔导骑士存活期间，你的所有牌都被降级。',
+  'power.desc.paper_cuts': '该生物对你造成未被格挡的攻击伤害时，你失去 {amount} 点最大生命。',
+  'power.desc.rampart': '玩家回合开始时，炮塔操作员获得 {amount} 点格挡。',
+  'power.desc.possess_strength': '被击杀时，将所有偷取的力量归还给玩家。',
+  'power.desc.possess_speed': '被击杀时，将所有偷取的敏捷归还给玩家。',
+  'power.desc.withering_presence': '你每打出 {amount} 张牌，将一张凋零加入你的手牌。',
+  'power.desc.adaptable': '该生物即将被击败时，会以更强的形态复活。',
+  'power.desc.painful_stabs': '你每次受到未被格挡的攻击伤害时，将 {amount} 张伤口洗入你的弃牌堆。',
+  'power.desc.nemesis': '每隔一个回合结束时，获得 1 层无实体。',
+  'power.desc.enrage': '你每打出一张技能牌，获得 {amount} 点力量。',
+  'power.desc.chains_of_binding': '每回合抽到的前 {amount} 张牌被束缚。',
+  'power.desc.high_voltage': '该生物回合结束时，获得 {amount} 点力量。',
+  'reason.bound': '本回合不能再打出被束缚的牌。',
 } as const;
 
 export default zhCN;

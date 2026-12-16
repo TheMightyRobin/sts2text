@@ -3203,3 +3203,1171 @@ registerEncounter(henc('the_insatiable_boss', false, () => [{ id: 'the_insatiabl
 registerEncounter(henc('the_obscura_normal', false, () => [{ id: 'the_obscura', slot: 'obscura' }]));
 registerEncounter(henc('thieving_hopper_weak', true, () => [{ id: 'thieving_hopper' }]));
 registerEncounter(henc('tunneler_weak', true, () => [{ id: 'tunneler' }]));
+
+// ---------------------------------------------------------------------------
+// Glory (Act 4) monsters & encounters — ported from sts2-sim Models/Monsters/*.cs
+// ---------------------------------------------------------------------------
+
+function witherFakeUpgrade(card: CardInst): void {
+  card.vals.damage = (card.vals.damage ?? 3) + 3;
+}
+
+function addWither(c: Combat, upgrades: number, pile: 'hand' | 'discard', randomPos = false): CardInst {
+  const card = c.generateCard('wither', pile);
+  for (let i = 0; i < upgrades; i++) witherFakeUpgrade(card);
+  if (randomPos) {
+    const arr = pile === 'discard' ? c.discardPile : c.hand;
+    const i = arr.indexOf(card);
+    if (i >= 0) {
+      arr.splice(i, 1);
+      const pos = c.rngs.shuffle.nextInt(arr.length + 1);
+      arr.splice(pos, 0, card);
+    }
+  }
+  return card;
+}
+
+// Axebot: Stock 2; Boot Up (Block 10/15 + Str) -> Hammer Uppercut (14/18 + Weak 2 + Frail 2) <-> One-Two (10/11 x2).
+registerMonster({
+  id: 'axebot',
+  minHp: (a) => asc(a, 'tough', 80, 70),
+  maxHp: (a) => asc(a, 'tough', 80, 70),
+  async afterAddedToRoom(c, m) {
+    const stockAmount = (m.props.stockAmount as number) ?? 2;
+    const bonus = (2 - stockAmount) * 10;
+    if (bonus > 0) {
+      m.creature.maxHp += bonus;
+      m.creature.hp = m.creature.maxHp;
+    }
+    if (stockAmount > 0) await Cmd.applyPower(c, m.creature, 'stock', stockAmount, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const oneTwoDmg = asc(a, 'deadly', 11, 10);
+    const uppercutDmg = asc(a, 'deadly', 18, 14);
+    const bootBlock = asc(a, 'deadly', 15, 10);
+    const bootStr = asc(a, 'deadly', 4, 3);
+    const stockAmount = (m.props.stockAmount as number) ?? 2;
+    const boot = new MoveState(
+      'BOOT_UP_MOVE',
+      async (c, mm) => {
+        await Cmd.gainBlock(c, mm.creature, bootBlock, VP.Move, null);
+        const gain = bootStr * (2 - stockAmount);
+        if (gain > 0) await Cmd.applyPower(c, mm.creature, 'strength', gain, mm.creature);
+      },
+      [{ kind: 'defend' }, { kind: 'buff' }],
+    );
+    const oneTwo = new MoveState('ONE_TWO_MOVE', async (c, mm) => monsterAttack(c, mm, oneTwoDmg, 2), [
+      { kind: 'attack', damage: oneTwoDmg, hits: 2 },
+    ]);
+    const uppercut = new MoveState(
+      'HAMMER_UPPERCUT_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, uppercutDmg);
+        for (const target of [c.playerCreature]) {
+          if (!target.alive) continue;
+          await Cmd.applyPower(c, target, 'weak', 2, mm.creature);
+          await Cmd.applyPower(c, target, 'frail', 2, mm.creature);
+        }
+      },
+      [{ kind: 'attack', damage: uppercutDmg }, { kind: 'debuff' }],
+    );
+    boot.followUpId = 'HAMMER_UPPERCUT_MOVE';
+    uppercut.followUpId = 'ONE_TWO_MOVE';
+    oneTwo.followUpId = 'HAMMER_UPPERCUT_MOVE';
+    // Respawned Axebots (stockAmount present) open with Hammer Uppercut and skip Boot Up.
+    const initial = m.props.stockAmount !== undefined ? uppercut : boot;
+    return new MonsterMachine([boot, oneTwo, uppercut], initial);
+  },
+});
+
+// Guardbot: Guards the Fabricator (15 Block).
+registerMonster({
+  id: 'guardbot',
+  minHp: (a) => asc(a, 'tough', 17, 16),
+  maxHp: (a) => asc(a, 'tough', 21, 20),
+  generateMachine() {
+    const guard = new MoveState(
+      'GUARD_MOVE',
+      async (c) => {
+        for (const ally of c.enemies as Creature[]) {
+          if (ally.alive && ally.monster?.defId === 'fabricator') {
+            await Cmd.gainBlock(c, ally, 15, VP.Unpowered, null);
+          }
+        }
+      },
+      [{ kind: 'defend' }],
+    );
+    guard.followUpId = 'GUARD_MOVE';
+    return new MonsterMachine([guard], guard);
+  },
+});
+
+// Noisebot: adds a Dazed to discard and a Dazed at a random spot in the draw pile.
+registerMonster({
+  id: 'noisebot',
+  minHp: (a) => asc(a, 'tough', 19, 18),
+  maxHp: (a) => asc(a, 'tough', 24, 23),
+  generateMachine() {
+    const noise = new MoveState(
+      'NOISE_MOVE',
+      async (c) => {
+        c.generateCard('dazed', 'discard');
+        const draw = c.generateCard('dazed', 'draw');
+        const i = c.drawPile.indexOf(draw);
+        if (i >= 0) {
+          c.drawPile.splice(i, 1);
+          const pos = c.rngs.shuffle.nextInt(c.drawPile.length + 1);
+          c.drawPile.splice(pos, 0, draw);
+        }
+        c.addLog('log.enemyAddsCards', { n: 2, card: 'Dazed' });
+      },
+      [{ kind: 'status', count: 2 }],
+    );
+    noise.followUpId = 'NOISE_MOVE';
+    return new MonsterMachine([noise], noise);
+  },
+});
+
+// Stabbot: Stab (11/12 + Frail 1).
+registerMonster({
+  id: 'stabbot',
+  minHp: (a) => asc(a, 'tough', 19, 18),
+  maxHp: (a) => asc(a, 'tough', 24, 23),
+  generateMachine(m: MonsterInst) {
+    const dmg = asc(m.props.ascension as number, 'deadly', 12, 11);
+    const stab = new MoveState(
+      'STAB_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, dmg);
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'frail', 1, mm.creature);
+        }
+      },
+      [{ kind: 'attack', damage: dmg }, { kind: 'debuff' }],
+    );
+    stab.followUpId = 'STAB_MOVE';
+    return new MonsterMachine([stab], stab);
+  },
+});
+
+// Zapbot: High Voltage 2; Zap (14/15).
+registerMonster({
+  id: 'zapbot',
+  minHp: (a) => asc(a, 'tough', 19, 18),
+  maxHp: (a) => asc(a, 'tough', 24, 23),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'high_voltage', 2, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const dmg = asc(m.props.ascension as number, 'deadly', 15, 14);
+    const zap = new MoveState('ZAP', async (c, mm) => monsterAttack(c, mm, dmg), [{ kind: 'attack', damage: dmg }]);
+    zap.followUpId = 'ZAP';
+    return new MonsterMachine([zap], zap);
+  },
+});
+
+// Fabricator: Fabricate / Fabricating Strike spawn minions (Guardbot/Noisebot or Zapbot/Stabbot);
+// Disintegrate when 4 living teammates are already out.
+registerMonster({
+  id: 'fabricator',
+  minHp: (a) => asc(a, 'tough', 155, 150),
+  maxHp: (a) => asc(a, 'tough', 155, 150),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const strikeDmg = asc(a, 'deadly', 21, 18);
+    const disintegrateDmg = asc(a, 'deadly', 13, 11);
+    const spawn = async (c: Combat, mm: MonsterInst, choices: [string, string]) => {
+      const me = mm.creature;
+      if (!me.alive || !c.isInProgress) return;
+      const alive = (c.enemies as Creature[]).filter((e) => e.alive);
+      if (alive.filter((e) => e !== me).length >= 4) return;
+      let slot: string | null = null;
+      for (let i = 1; i <= 4; i++) {
+        const s = `bot${i}`;
+        if (!alive.some((e) => e.slotName === s)) {
+          slot = s;
+          break;
+        }
+      }
+      if (!slot) return;
+      const last = mm.props.lastSpawned as string | undefined;
+      const available = choices.filter((x) => x !== last);
+      const pool = available.length > 0 ? available : [choices[0]!];
+      const choice = c.rngs.monsterAi.nextItem(pool)!;
+      mm.props.lastSpawned = choice;
+      const bot = await c.summonMonster(choice, {}, slot);
+      await Cmd.applyPower(c, bot, 'minion', 1, me);
+    };
+    const fabricate = new MoveState(
+      'FABRICATE_MOVE',
+      async (c, mm) => {
+        await spawn(c, mm, ['guardbot', 'noisebot']);
+        await spawn(c, mm, ['zapbot', 'stabbot']);
+      },
+      [{ kind: 'summon' }],
+    );
+    const strike = new MoveState(
+      'FABRICATING_STRIKE_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, strikeDmg);
+        await spawn(c, mm, ['zapbot', 'stabbot']);
+      },
+      [{ kind: 'attack', damage: strikeDmg }, { kind: 'summon' }],
+    );
+    const disintegrate = new MoveState(
+      'DISINTEGRATE_MOVE',
+      async (c, mm) => monsterAttack(c, mm, disintegrateDmg),
+      [{ kind: 'attack', damage: disintegrateDmg }],
+    );
+    const random = new RandomBranchState('RAND');
+    random.add('FABRICATE_MOVE', 'CanRepeatForever', 1);
+    random.add('FABRICATING_STRIKE_MOVE', 'CanRepeatForever', 1);
+    const branch = new ConditionalBranchState('fabricateBranch');
+    branch.add((c) => (c.enemies as Creature[]).filter((e) => e.alive).length < 4, 'RAND');
+    branch.add(() => true, 'DISINTEGRATE_MOVE');
+    fabricate.followUpId = 'fabricateBranch';
+    strike.followUpId = 'fabricateBranch';
+    disintegrate.followUpId = 'fabricateBranch';
+    return new MonsterMachine([fabricate, strike, disintegrate, random, branch], branch);
+  },
+});
+
+// Devoted Sculptor: Forbidden Incantation (Ritual 9) -> Savage (12/15) forever.
+registerMonster({
+  id: 'devoted_sculptor',
+  minHp: (a) => asc(a, 'tough', 172, 162),
+  maxHp: (a) => asc(a, 'tough', 172, 162),
+  generateMachine(m: MonsterInst) {
+    const savageDmg = asc(m.props.ascension as number, 'deadly', 15, 12);
+    const incantation = new MoveState(
+      'FORBIDDEN_INCANTATION_MOVE',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'ritual', 9, null);
+      },
+      [{ kind: 'buff' }],
+    );
+    const savage = new MoveState('SAVAGE_MOVE', async (c, mm) => monsterAttack(c, mm, savageDmg), [
+      { kind: 'attack', damage: savageDmg },
+    ]);
+    incantation.followUpId = 'SAVAGE_MOVE';
+    savage.followUpId = 'SAVAGE_MOVE';
+    return new MonsterMachine([incantation, savage], incantation);
+  },
+});
+
+// Frog Knight: Plating 15/19; Tongue Lash (13/14 + Frail 2) -> Strike Down Evil (21/23) ->
+// For the Queen (+5 Str) -> (Tongue Lash, or Beetle Charge 35/40 once below half HP).
+registerMonster({
+  id: 'frog_knight',
+  minHp: (a) => asc(a, 'tough', 199, 191),
+  maxHp: (a) => asc(a, 'tough', 199, 191),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(
+      c,
+      m.creature,
+      'plating',
+      asc(m.props.ascension as number, 'tough', 19, 15),
+      m.creature,
+    );
+    m.props.charged = false;
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const strikeDmg = asc(a, 'deadly', 23, 21);
+    const lashDmg = asc(a, 'deadly', 14, 13);
+    const chargeDmg = asc(a, 'deadly', 40, 35);
+    const queen = new MoveState(
+      'FOR_THE_QUEEN',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 5, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    const strike = new MoveState('STRIKE_DOWN_EVIL', async (c, mm) => monsterAttack(c, mm, strikeDmg), [
+      { kind: 'attack', damage: strikeDmg },
+    ]);
+    const lash = new MoveState(
+      'TONGUE_LASH',
+      async (c, mm) => {
+        await monsterAttack(c, mm, lashDmg);
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'frail', 2, mm.creature);
+        }
+      },
+      [{ kind: 'attack', damage: lashDmg }, { kind: 'debuff' }],
+    );
+    const charge = new MoveState(
+      'BEETLE_CHARGE',
+      async (c, mm) => {
+        mm.props.charged = true;
+        await monsterAttack(c, mm, chargeDmg);
+      },
+      [{ kind: 'attack', damage: chargeDmg }],
+    );
+    const half = new ConditionalBranchState('HALF_HEALTH');
+    half.add(
+      (_c, mm) => mm.props.charged === true || mm.creature.hp >= Math.floor(mm.creature.maxHp / 2),
+      'TONGUE_LASH',
+    );
+    half.add(() => true, 'BEETLE_CHARGE');
+    queen.followUpId = 'HALF_HEALTH';
+    strike.followUpId = 'FOR_THE_QUEEN';
+    lash.followUpId = 'STRIKE_DOWN_EVIL';
+    charge.followUpId = 'TONGUE_LASH';
+    return new MonsterMachine([queen, strike, lash, charge, half], lash);
+  },
+});
+
+// Globe Head: Galvanic 6/8; Shocking Slap (13/14 + Frail 2) -> Thunder Strike (6/7 x3) ->
+// Galvanic Burst (16/17 + Str 2) -> Shocking Slap.
+registerMonster({
+  id: 'globe_head',
+  minHp: (a) => asc(a, 'tough', 158, 148),
+  maxHp: (a) => asc(a, 'tough', 158, 148),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'galvanic', asc(m.props.ascension as number, 'deadly', 8, 6), m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const thunderDmg = asc(a, 'deadly', 7, 6);
+    const slapDmg = asc(a, 'deadly', 14, 13);
+    const burstDmg = asc(a, 'deadly', 17, 16);
+    const thunder = new MoveState('THUNDER_STRIKE', async (c, mm) => monsterAttack(c, mm, thunderDmg, 3), [
+      { kind: 'attack', damage: thunderDmg, hits: 3 },
+    ]);
+    const slap = new MoveState(
+      'SHOCKING_SLAP',
+      async (c, mm) => {
+        await monsterAttack(c, mm, slapDmg);
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'frail', 2, mm.creature);
+        }
+      },
+      [{ kind: 'attack', damage: slapDmg }, { kind: 'debuff' }],
+    );
+    const burst = new MoveState(
+      'GALVANIC_BURST',
+      async (c, mm) => {
+        await monsterAttack(c, mm, burstDmg);
+        await Cmd.applyPower(c, mm.creature, 'strength', 2, mm.creature);
+      },
+      [{ kind: 'attack', damage: burstDmg }, { kind: 'buff' }],
+    );
+    slap.followUpId = 'THUNDER_STRIKE';
+    thunder.followUpId = 'GALVANIC_BURST';
+    burst.followUpId = 'SHOCKING_SLAP';
+    return new MonsterMachine([thunder, slap, burst], slap);
+  },
+});
+
+// Mecha Knight (elite): Artifact 3; Charge (25/30) -> Flamethrower (8/12 + 4 Burn to hand) ->
+// Windup (Block 15 + Str 5) -> Heavy Cleave (35/40) -> Flamethrower.
+registerMonster({
+  id: 'mecha_knight',
+  minHp: (a) => asc(a, 'tough', 320, 300),
+  maxHp: (a) => asc(a, 'tough', 320, 300),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'artifact', 3, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const chargeDmg = asc(a, 'deadly', 30, 25);
+    const flameDmg = asc(a, 'deadly', 12, 8);
+    const cleaveDmg = asc(a, 'deadly', 40, 35);
+    const charge = new MoveState('CHARGE_MOVE', async (c, mm) => monsterAttack(c, mm, chargeDmg), [
+      { kind: 'attack', damage: chargeDmg },
+    ]);
+    const flame = new MoveState(
+      'FLAMETHROWER_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, flameDmg);
+        for (let i = 0; i < 4; i++) c.generateCard('burn', 'hand');
+        c.addLog('log.enemyAddsCards', { n: 4, card: 'Burn' });
+      },
+      [{ kind: 'attack', damage: flameDmg }, { kind: 'status', count: 4 }],
+    );
+    const windup = new MoveState(
+      'WINDUP_MOVE',
+      async (c, mm) => {
+        await Cmd.gainBlock(c, mm.creature, 15, VP.Move, null);
+        await Cmd.applyPower(c, mm.creature, 'strength', 5, mm.creature);
+      },
+      [{ kind: 'defend' }, { kind: 'buff' }],
+    );
+    const cleave = new MoveState('HEAVY_CLEAVE_MOVE', async (c, mm) => monsterAttack(c, mm, cleaveDmg), [
+      { kind: 'attack', damage: cleaveDmg },
+    ]);
+    charge.followUpId = 'FLAMETHROWER_MOVE';
+    flame.followUpId = 'WINDUP_MOVE';
+    windup.followUpId = 'HEAVY_CLEAVE_MOVE';
+    cleave.followUpId = 'FLAMETHROWER_MOVE';
+    return new MonsterMachine([charge, flame, windup, cleave], charge);
+  },
+});
+
+// Owl Magistrate: Scrutiny (16/17) -> Peck Assault (4 x6) -> Judicial Flight (Soar 1) ->
+// Verdict (33/36 + Vulnerable 4, removes Soar) -> Scrutiny.
+registerMonster({
+  id: 'owl_magistrate',
+  minHp: (a) => asc(a, 'tough', 247, 231),
+  maxHp: (a) => asc(a, 'tough', 247, 231),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const scrutinyDmg = asc(a, 'deadly', 17, 16);
+    const peckDmg = 4;
+    const verdictDmg = asc(a, 'deadly', 36, 33);
+    const scrutiny = new MoveState('MAGISTRATE_SCRUTINY', async (c, mm) => monsterAttack(c, mm, scrutinyDmg), [
+      { kind: 'attack', damage: scrutinyDmg },
+    ]);
+    const peck = new MoveState('PECK_ASSAULT', async (c, mm) => monsterAttack(c, mm, peckDmg, 6), [
+      { kind: 'attack', damage: peckDmg, hits: 6 },
+    ]);
+    const flight = new MoveState(
+      'JUDICIAL_FLIGHT',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'soar', 1, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    const verdict = new MoveState(
+      'VERDICT',
+      async (c, mm) => {
+        await monsterAttack(c, mm, verdictDmg);
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'vulnerable', 4, mm.creature);
+        }
+        const soar = mm.creature.getPower('soar');
+        if (soar) c.removePower(soar);
+      },
+      [{ kind: 'attack', damage: verdictDmg }, { kind: 'debuff' }],
+    );
+    scrutiny.followUpId = 'PECK_ASSAULT';
+    peck.followUpId = 'JUDICIAL_FLIGHT';
+    flight.followUpId = 'VERDICT';
+    verdict.followUpId = 'MAGISTRATE_SCRUTINY';
+    return new MonsterMachine([scrutiny, peck, flight, verdict], scrutiny);
+  },
+});
+
+// Flail Knight: Ram (15/17) initial; RAND (War Chant +3 Str CannotRepeat, Flail 9/10 x2 x2, Ram x2).
+registerMonster({
+  id: 'flail_knight',
+  minHp: (a) => asc(a, 'tough', 108, 101),
+  maxHp: (a) => asc(a, 'tough', 108, 101),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const flailDmg = asc(a, 'deadly', 10, 9);
+    const ramDmg = asc(a, 'deadly', 17, 15);
+    const chant = new MoveState(
+      'WAR_CHANT',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 3, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    const flail = new MoveState('FLAIL_MOVE', async (c, mm) => monsterAttack(c, mm, flailDmg, 2), [
+      { kind: 'attack', damage: flailDmg, hits: 2 },
+    ]);
+    const ram = new MoveState('RAM_MOVE', async (c, mm) => monsterAttack(c, mm, ramDmg), [
+      { kind: 'attack', damage: ramDmg },
+    ]);
+    const random = new RandomBranchState('RAND');
+    chant.followUpId = 'RAND';
+    flail.followUpId = 'RAND';
+    ram.followUpId = 'RAND';
+    random.add('WAR_CHANT', 'CannotRepeat', 1);
+    random.add('FLAIL_MOVE', 'CanRepeatXTimes', 1, { maxTimes: 2 });
+    random.add('RAM_MOVE', 'CanRepeatXTimes', 1, { maxTimes: 2 });
+    return new MonsterMachine([chant, flail, ram, random], ram);
+  },
+});
+
+// Spectral Knight: Hex 2 (ALL the player's cards Ethereal while alive) -> Soul Slash (15/17) -> RAND.
+registerMonster({
+  id: 'spectral_knight',
+  minHp: (a) => asc(a, 'tough', 97, 93),
+  maxHp: (a) => asc(a, 'tough', 97, 93),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const slashDmg = asc(a, 'deadly', 17, 15);
+    const flameDmg = asc(a, 'deadly', 4, 3);
+    const hex = new MoveState(
+      'HEX',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'hex', 2, mm.creature);
+        }
+      },
+      [{ kind: 'debuff' }],
+    );
+    const slash = new MoveState('SOUL_SLASH', async (c, mm) => monsterAttack(c, mm, slashDmg), [
+      { kind: 'attack', damage: slashDmg },
+    ]);
+    const flame = new MoveState('SOUL_FLAME', async (c, mm) => monsterAttack(c, mm, flameDmg, 3), [
+      { kind: 'attack', damage: flameDmg, hits: 3 },
+    ]);
+    const random = new RandomBranchState('RAND');
+    hex.followUpId = 'SOUL_SLASH';
+    slash.followUpId = 'RAND';
+    flame.followUpId = 'RAND';
+    random.add('SOUL_SLASH', 'CanRepeatXTimes', 1, { maxTimes: 2 });
+    random.add('SOUL_FLAME', 'CannotRepeat', 1);
+    return new MonsterMachine([hex, slash, flame, random], hex);
+  },
+});
+
+// Magi Knight: Power Shield (6/7 + Block 5/9) -> Dampen (downgrades ALL upgraded cards) ->
+// Ram (10/11) -> Prep (Block 5/9) -> Magic Bomb (35/40) -> Ram.
+registerMonster({
+  id: 'magi_knight',
+  minHp: (a) => asc(a, 'tough', 89, 82),
+  maxHp: (a) => asc(a, 'tough', 89, 82),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const shieldDmg = asc(a, 'deadly', 7, 6);
+    const shieldBlock = asc(a, 'tough', 9, 5);
+    const ramDmg = asc(a, 'deadly', 11, 10);
+    const bombDmg = asc(a, 'deadly', 40, 35);
+    const shield = new MoveState(
+      'POWER_SHIELD_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, shieldDmg);
+        await Cmd.gainBlock(c, mm.creature, shieldBlock, VP.Move, null);
+      },
+      [{ kind: 'attack', damage: shieldDmg }, { kind: 'defend' }],
+    );
+    const dampen = new MoveState(
+      'DAMPEN_MOVE',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (!target.alive) continue;
+          if (!target.getPower('dampen')) await Cmd.applyPower(c, target, 'dampen', 1, mm.creature);
+          const dp = target.getPower('dampen');
+          if (!dp) continue;
+          const data = dp.data ?? {};
+          const casters = ((data.casters as Creature[]) ?? []).slice();
+          if (!casters.includes(mm.creature)) {
+            casters.push(mm.creature);
+            dp.data = { ...data, casters };
+          }
+        }
+      },
+      [{ kind: 'debuff' }],
+    );
+    const ram = new MoveState('RAM_MOVE', async (c, mm) => monsterAttack(c, mm, ramDmg), [
+      { kind: 'attack', damage: ramDmg },
+    ]);
+    const prep = new MoveState(
+      'PREP_MOVE',
+      async (c, mm) => {
+        await Cmd.gainBlock(c, mm.creature, shieldBlock, VP.Move, null);
+      },
+      [{ kind: 'defend' }],
+    );
+    const bomb = new MoveState('MAGIC_BOMB', async (c, mm) => monsterAttack(c, mm, bombDmg), [
+      { kind: 'attack', damage: bombDmg },
+    ]);
+    shield.followUpId = 'DAMPEN_MOVE';
+    dampen.followUpId = 'RAM_MOVE';
+    ram.followUpId = 'PREP_MOVE';
+    prep.followUpId = 'MAGIC_BOMB';
+    bomb.followUpId = 'RAM_MOVE';
+    return new MonsterMachine([shield, dampen, ram, prep, bomb], shield);
+  },
+});
+
+// Scroll of Biting: Paper Cuts 2; Chomp (14/16) -> More Teeth (+2 Str) -> Chew (5/6 x2) -> RAND.
+registerMonster({
+  id: 'scroll_of_biting',
+  minHp: (a) => asc(a, 'tough', 33, 30),
+  maxHp: (a) => asc(a, 'tough', 39, 37),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'paper_cuts', 2, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const chompDmg = asc(a, 'deadly', 16, 14);
+    const chewDmg = asc(a, 'deadly', 6, 5);
+    const chomp = new MoveState('CHOMP', async (c, mm) => monsterAttack(c, mm, chompDmg), [
+      { kind: 'attack', damage: chompDmg },
+    ]);
+    const chew = new MoveState('CHEW', async (c, mm) => monsterAttack(c, mm, chewDmg, 2), [
+      { kind: 'attack', damage: chewDmg, hits: 2 },
+    ]);
+    const teeth = new MoveState(
+      'MORE_TEETH',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 2, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    const random = new RandomBranchState('rand');
+    chomp.followUpId = 'MORE_TEETH';
+    teeth.followUpId = 'CHEW';
+    chew.followUpId = 'rand';
+    random.add('CHOMP', 'CannotRepeat', 1);
+    random.add('CHEW', 'CanRepeatXTimes', 1, { maxTimes: 2 });
+    const idx = ((m.props.starterMoveIdx as number) ?? 0) % 3;
+    const initial = idx === 0 ? chomp : idx === 1 ? chew : teeth;
+    return new MonsterMachine([chomp, chew, teeth, random], initial);
+  },
+});
+
+// Slimed Berserker: Vomit Ichor (10 Slimed to discard) -> Furious Pummeling (4/5 x4) ->
+// Leeching Hug (Weak 3 + Str 3) -> Smother (30/33).
+registerMonster({
+  id: 'slimed_berserker',
+  minHp: (a) => asc(a, 'tough', 281, 261),
+  maxHp: (a) => asc(a, 'tough', 281, 261),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const pummelDmg = asc(a, 'deadly', 5, 4);
+    const smotherDmg = asc(a, 'deadly', 33, 30);
+    const vomit = new MoveState(
+      'VOMIT_ICHOR_MOVE',
+      async (c) => {
+        for (let i = 0; i < 10; i++) c.generateCard('slimed', 'discard');
+        c.addLog('log.enemyAddsCards', { n: 10, card: 'Slimed' });
+      },
+      [{ kind: 'status', count: 10 }],
+    );
+    const pummel = new MoveState('FURIOUS_PUMMELING_MOVE', async (c, mm) => monsterAttack(c, mm, pummelDmg, 4), [
+      { kind: 'attack', damage: pummelDmg, hits: 4 },
+    ]);
+    const hug = new MoveState(
+      'LEECHING_HUG_MOVE',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'weak', 3, null);
+        }
+        await Cmd.applyPower(c, mm.creature, 'strength', 3, mm.creature);
+      },
+      [{ kind: 'debuff' }, { kind: 'buff' }],
+    );
+    const smother = new MoveState('SMOTHER_MOVE', async (c, mm) => monsterAttack(c, mm, smotherDmg), [
+      { kind: 'attack', damage: smotherDmg },
+    ]);
+    vomit.followUpId = 'FURIOUS_PUMMELING_MOVE';
+    pummel.followUpId = 'LEECHING_HUG_MOVE';
+    hug.followUpId = 'SMOTHER_MOVE';
+    smother.followUpId = 'VOMIT_ICHOR_MOVE';
+    return new MonsterMachine([vomit, pummel, hug, smother], vomit);
+  },
+});
+
+// Soul Nexus (elite): Soul Burn (29/31) -> RAND (Burn, Maelstrom 6/7 x4, Drain Life 18/19 + Vulnerable 2 + Weak 2; all CannotRepeat).
+registerMonster({
+  id: 'soul_nexus',
+  minHp: (a) => asc(a, 'tough', 254, 234),
+  maxHp: (a) => asc(a, 'tough', 254, 234),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const burnDmg = asc(a, 'deadly', 31, 29);
+    const maelDmg = asc(a, 'deadly', 7, 6);
+    const drainDmg = asc(a, 'deadly', 19, 18);
+    const burn = new MoveState('SOUL_BURN_MOVE', async (c, mm) => monsterAttack(c, mm, burnDmg), [
+      { kind: 'attack', damage: burnDmg },
+    ]);
+    const maelstrom = new MoveState('MAELSTROM_MOVE', async (c, mm) => monsterAttack(c, mm, maelDmg, 4), [
+      { kind: 'attack', damage: maelDmg, hits: 4 },
+    ]);
+    const drain = new MoveState(
+      'DRAIN_LIFE_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, drainDmg);
+        for (const target of [c.playerCreature]) {
+          if (!target.alive) continue;
+          await Cmd.applyPower(c, target, 'vulnerable', 2, mm.creature);
+          await Cmd.applyPower(c, target, 'weak', 2, mm.creature);
+        }
+      },
+      [{ kind: 'attack', damage: drainDmg }, { kind: 'strongDebuff' }],
+    );
+    const random = new RandomBranchState('RAND');
+    burn.followUpId = 'RAND';
+    maelstrom.followUpId = 'RAND';
+    drain.followUpId = 'RAND';
+    random.add('SOUL_BURN_MOVE', 'CannotRepeat', 1);
+    random.add('MAELSTROM_MOVE', 'CannotRepeat', 1);
+    random.add('DRAIN_LIFE_MOVE', 'CannotRepeat', 1);
+    return new MonsterMachine([burn, maelstrom, drain, random], burn);
+  },
+});
+
+// The Lost: Possess Strength 1; Debilitating Smog (player -2 Str, self +2 Str) -> Eye Lasers (4/5 x2).
+registerMonster({
+  id: 'the_lost',
+  minHp: (a) => asc(a, 'tough', 99, 93),
+  maxHp: (a) => asc(a, 'tough', 99, 93),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'possess_strength', 1, null);
+  },
+  generateMachine(m: MonsterInst) {
+    const laserDmg = asc(m.props.ascension as number, 'deadly', 5, 4);
+    const smog = new MoveState(
+      'DEBILITATING_SMOG',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'strength', -2, mm.creature);
+        }
+        await Cmd.applyPower(c, mm.creature, 'strength', 2, mm.creature);
+      },
+      [{ kind: 'debuff' }, { kind: 'buff' }],
+    );
+    const lasers = new MoveState('EYE_LASERS', async (c, mm) => monsterAttack(c, mm, laserDmg, 2), [
+      { kind: 'attack', damage: laserDmg, hits: 2 },
+    ]);
+    smog.followUpId = 'EYE_LASERS';
+    lasers.followUpId = 'DEBILITATING_SMOG';
+    return new MonsterMachine([smog, lasers], smog);
+  },
+});
+
+// The Forgotten: Possess Speed 1; Miasma (player -2 Dex, Block 8, self +2 Dex) -> Dread (13/15 + own Dexterity).
+registerMonster({
+  id: 'the_forgotten',
+  minHp: (a) => asc(a, 'tough', 111, 106),
+  maxHp: (a) => asc(a, 'tough', 111, 106),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'possess_speed', 1, null);
+  },
+  generateMachine(m: MonsterInst) {
+    const baseDread = asc(m.props.ascension as number, 'deadly', 15, 13);
+    const miasma = new MoveState(
+      'MIASMA',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'dexterity', -2, mm.creature);
+        }
+        await Cmd.gainBlock(c, mm.creature, 8, VP.Move, null);
+        await Cmd.applyPower(c, mm.creature, 'dexterity', 2, mm.creature);
+      },
+      [{ kind: 'debuff' }, { kind: 'defend' }, { kind: 'buff' }],
+    );
+    const dread = new MoveState(
+      'DREAD',
+      async (c, mm) => {
+        const dmg = baseDread + Math.trunc(mm.creature.powerAmount('dexterity'));
+        await monsterAttack(c, mm, dmg);
+      },
+      [{ kind: 'attack', damage: baseDread }],
+    );
+    miasma.followUpId = 'DREAD';
+    dread.followUpId = 'MIASMA';
+    return new MonsterMachine([miasma, dread], miasma);
+  },
+});
+
+// Living Shield: Rampart 25; Shield Slam (6) while another enemy lives, else Smash (16/18 + Str 3).
+registerMonster({
+  id: 'living_shield',
+  minHp: (a) => asc(a, 'tough', 65, 55),
+  maxHp: (a) => asc(a, 'tough', 65, 55),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'rampart', 25, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const smashDmg = asc(m.props.ascension as number, 'deadly', 18, 16);
+    const slam = new MoveState('SHIELD_SLAM_MOVE', async (c, mm) => monsterAttack(c, mm, 6), [
+      { kind: 'attack', damage: 6 },
+    ]);
+    const branch = new ConditionalBranchState('SHIELD_SLAM_BRANCH');
+    const smash = new MoveState(
+      'SMASH_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, smashDmg);
+        await Cmd.applyPower(c, mm.creature, 'strength', 3, mm.creature);
+      },
+      [{ kind: 'attack', damage: smashDmg }, { kind: 'buff' }],
+    );
+    slam.followUpId = 'SHIELD_SLAM_BRANCH';
+    branch.add((c, mm) => (c.enemies as Creature[]).some((e) => e.alive && e !== mm.creature), 'SHIELD_SLAM_MOVE');
+    branch.add(() => true, 'SMASH_MOVE');
+    smash.followUpId = 'SMASH_MOVE';
+    return new MonsterMachine([slam, branch, smash], slam);
+  },
+});
+
+// Turret Operator: Unload (3/4 x5) -> Unload (3/4 x5) -> Reload (+1 Str).
+registerMonster({
+  id: 'turret_operator',
+  minHp: (a) => asc(a, 'tough', 51, 41),
+  maxHp: (a) => asc(a, 'tough', 51, 41),
+  generateMachine(m: MonsterInst) {
+    const dmg = asc(m.props.ascension as number, 'deadly', 4, 3);
+    const unload = async (c: Combat, mm: MonsterInst) => monsterAttack(c, mm, dmg, 5);
+    const first = new MoveState('UNLOAD_MOVE', unload, [{ kind: 'attack', damage: dmg, hits: 5 }]);
+    const second = new MoveState('UNLOAD_MOVE_2', unload, [{ kind: 'attack', damage: dmg, hits: 5 }]);
+    const reload = new MoveState(
+      'RELOAD_MOVE',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 1, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    first.followUpId = 'UNLOAD_MOVE_2';
+    second.followUpId = 'RELOAD_MOVE';
+    reload.followUpId = 'UNLOAD_MOVE';
+    return new MonsterMachine([first, second, reload], first);
+  },
+});
+
+// Aeonglass (boss): Withering Presence 6 + Artifact 3; Ebb (22/26 + Block 33) -> Eye Lasers (11/12 x2) ->
+// Increasing Intensity (FakeUpgrade all Withers, add 1/2 Withers, Str 3/4 + count, count++).
+registerMonster({
+  id: 'aeonglass',
+  minHp: (a) => asc(a, 'tough', 535, 512),
+  maxHp: (a) => asc(a, 'tough', 535, 512),
+  async afterAddedToRoom(c, m) {
+    m.props.witherUpgradeCount = 0;
+    m.props.additionalStrength = 0;
+    await Cmd.applyPower(c, m.creature, 'withering_presence', 6, m.creature);
+    await Cmd.applyPower(c, m.creature, 'artifact', 3, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const ebbDmg = asc(a, 'deadly', 26, 22);
+    const eyeDmg = asc(a, 'deadly', 12, 11);
+    const witherCount = asc(a, 'deadly', 2, 1);
+    const baseStr = asc(a, 'deadly', 4, 3);
+    const ebb = new MoveState(
+      'EBB_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, ebbDmg);
+        await Cmd.gainBlock(c, mm.creature, 33, VP.Move, null);
+      },
+      [{ kind: 'attack', damage: ebbDmg }, { kind: 'defend' }],
+    );
+    const eye = new MoveState('EYE_LASERS_MOVE', async (c, mm) => monsterAttack(c, mm, eyeDmg, 2), [
+      { kind: 'attack', damage: eyeDmg, hits: 2 },
+    ]);
+    const increasing = new MoveState(
+      'INCREASING_INTENSITY_MOVE',
+      async (c, mm) => {
+        for (const pile of [c.hand, c.drawPile, c.discardPile, c.exhaustPile, c.playPile]) {
+          for (const card of pile) {
+            if (card.defId === 'wither') witherFakeUpgrade(card);
+          }
+        }
+        const upgrades = ((mm.props.witherUpgradeCount as number) ?? 0) + 1;
+        mm.props.witherUpgradeCount = upgrades;
+        for (let i = 0; i < witherCount; i++) addWither(c, upgrades, 'discard', true);
+        const str = baseStr + ((mm.props.additionalStrength as number) ?? 0);
+        await Cmd.applyPower(c, mm.creature, 'strength', str, mm.creature);
+        mm.props.additionalStrength = ((mm.props.additionalStrength as number) ?? 0) + 1;
+      },
+      [{ kind: 'status', count: witherCount }, { kind: 'buff' }],
+    );
+    ebb.followUpId = 'EYE_LASERS_MOVE';
+    eye.followUpId = 'INCREASING_INTENSITY_MOVE';
+    increasing.followUpId = 'EBB_MOVE';
+    return new MonsterMachine([ebb, eye, increasing], ebb);
+  },
+});
+
+// Torch Head Amalgam (Queen's minion): Strong Tackle (26/32) -> Tackle (18/22) -> Beam (8 x3) ->
+// Tackle (14/16) -> Tackle (14/16) -> Beam.
+registerMonster({
+  id: 'torch_head_amalgam',
+  minHp: (a) => asc(a, 'tough', 211, 199),
+  maxHp: (a) => asc(a, 'tough', 211, 199),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'minion', 1, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const strongDmg = asc(a, 'deadly', 32, 26);
+    const tackleDmg = asc(a, 'deadly', 22, 18);
+    const weakDmg = asc(a, 'deadly', 16, 14);
+    const strongTackle = new MoveState('STRONG_TACKLE_MOVE', async (c, mm) => monsterAttack(c, mm, strongDmg), [
+      { kind: 'attack', damage: strongDmg },
+    ]);
+    const tackle = new MoveState('TACKLE_2_MOVE', async (c, mm) => monsterAttack(c, mm, tackleDmg), [
+      { kind: 'attack', damage: tackleDmg },
+    ]);
+    const beam = new MoveState('BEAM_MOVE', async (c, mm) => monsterAttack(c, mm, 8, 3), [
+      { kind: 'attack', damage: 8, hits: 3 },
+    ]);
+    const weak1 = new MoveState('TACKLE_3_MOVE', async (c, mm) => monsterAttack(c, mm, weakDmg), [
+      { kind: 'attack', damage: weakDmg },
+    ]);
+    const weak2 = new MoveState('TACKLE_4_MOVE', async (c, mm) => monsterAttack(c, mm, weakDmg), [
+      { kind: 'attack', damage: weakDmg },
+    ]);
+    strongTackle.followUpId = 'TACKLE_2_MOVE';
+    tackle.followUpId = 'BEAM_MOVE';
+    beam.followUpId = 'TACKLE_3_MOVE';
+    weak1.followUpId = 'TACKLE_4_MOVE';
+    weak2.followUpId = 'BEAM_MOVE';
+    return new MonsterMachine([strongTackle, tackle, beam, weak1, weak2], strongTackle);
+  },
+});
+
+// Queen (boss): Puppet Strings (Chains of Binding 3) -> You Are Mine (Frail/Weak/Vulnerable 99) ->
+// while the Amalgam lives, Burn Bright For Me (allies +1 Str, Block 20); once it dies,
+// Off With Your Head (3/4 x5) -> Execution (15/18) -> Enrage (+2 Str) -> Off With Your Head.
+registerMonster({
+  id: 'queen',
+  minHp: (a) => asc(a, 'tough', 419, 400),
+  maxHp: (a) => asc(a, 'tough', 419, 400),
+  async afterAllyDied(c, m, dead) {
+    if (dead.monster?.defId !== 'torch_head_amalgam') return;
+    if (!m.creature.alive) return;
+    m.props.hasAmalgamDied = true;
+    const next = m.nextMove?.id ?? null;
+    const cur = m.machine?.current?.id ?? null;
+    if (next === 'BURN_BRIGHT_FOR_ME_MOVE' || cur === 'BURN_BRIGHT_FOR_ME_MOVE') {
+      // SetMoveImmediate(EnragedState)
+      const enraged = m.machine?.states?.['ENRAGE_MOVE'];
+      if (m.machine && enraged) {
+        c.stunMonster(m, 'ENRAGE_MOVE');
+        if (!(enraged instanceof MoveState)) m.nextMove = null;
+      }
+    }
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const headDmg = asc(a, 'deadly', 4, 3);
+    const execDmg = asc(a, 'deadly', 18, 15);
+    const puppet = new MoveState(
+      'PUPPET_STRINGS_MOVE',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'chains_of_binding', 3, mm.creature);
+        }
+      },
+      [{ kind: 'debuff' }],
+    );
+    const youreMine = new MoveState(
+      'YOU_ARE_MINE_MOVE',
+      async (c, mm) => {
+        for (const target of [c.playerCreature]) {
+          if (!target.alive) continue;
+          await Cmd.applyPower(c, target, 'frail', 99, mm.creature);
+          await Cmd.applyPower(c, target, 'weak', 99, mm.creature);
+          await Cmd.applyPower(c, target, 'vulnerable', 99, mm.creature);
+        }
+      },
+      [{ kind: 'strongDebuff' }],
+    );
+    const branch = new ConditionalBranchState('YOURE_MINE_NOW_BRANCH');
+    const burnBright = new MoveState(
+      'BURN_BRIGHT_FOR_ME_MOVE',
+      async (c, mm) => {
+        for (const ally of c.enemies as Creature[]) {
+          if (ally !== mm.creature && ally.alive) {
+            await Cmd.applyPower(c, ally, 'strength', 1, mm.creature);
+          }
+        }
+        await Cmd.gainBlock(c, mm.creature, 20, VP.Move, null);
+      },
+      [{ kind: 'buff' }, { kind: 'defend' }],
+    );
+    const burnBranch = new ConditionalBranchState('BURN_BRIGHT_FOR_ME_BRANCH');
+    const offWithHead = new MoveState('OFF_WITH_YOUR_HEAD_MOVE', async (c, mm) => monsterAttack(c, mm, headDmg, 5), [
+      { kind: 'attack', damage: headDmg, hits: 5 },
+    ]);
+    const execution = new MoveState('EXECUTION_MOVE', async (c, mm) => monsterAttack(c, mm, execDmg), [
+      { kind: 'attack', damage: execDmg },
+    ]);
+    const enrage = new MoveState(
+      'ENRAGE_MOVE',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 2, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    puppet.followUpId = 'YOU_ARE_MINE_MOVE';
+    youreMine.followUpId = 'YOURE_MINE_NOW_BRANCH';
+    branch.add((_c, mm) => !(mm.props.hasAmalgamDied as boolean), 'BURN_BRIGHT_FOR_ME_MOVE');
+    branch.add(() => true, 'OFF_WITH_YOUR_HEAD_MOVE');
+    burnBright.followUpId = 'BURN_BRIGHT_FOR_ME_BRANCH';
+    burnBranch.add((_c, mm) => !(mm.props.hasAmalgamDied as boolean), 'BURN_BRIGHT_FOR_ME_MOVE');
+    burnBranch.add(() => true, 'OFF_WITH_YOUR_HEAD_MOVE');
+    offWithHead.followUpId = 'EXECUTION_MOVE';
+    execution.followUpId = 'ENRAGE_MOVE';
+    enrage.followUpId = 'OFF_WITH_YOUR_HEAD_MOVE';
+    return new MonsterMachine(
+      [puppet, youreMine, branch, burnBright, burnBranch, offWithHead, execution, enrage],
+      puppet,
+    );
+  },
+});
+
+// Test Subject (boss): Adaptable 1 + Enrage 2/3; Bite (20/22) <-> Skull Bash (14/16 + Vulnerable 1);
+// at 0 HP it performs Respawn (form 2: 200/212 HP + Painful Stabs 1; form 3: 300/313 HP + Nemesis 1,
+// loses Adaptable and Painful Stabs). Form 2: Multi Claw (10/11, hits grow each use); form 3:
+// Phase 3 Lacerate (10/11 x3) -> Big Pounce (45) -> Burning Growl (3/5 Burn + Str 2/3) -> Lacerate.
+registerMonster({
+  id: 'test_subject',
+  minHp: (a) => asc(a, 'tough', 111, 100),
+  maxHp: (a) => asc(a, 'tough', 111, 100),
+  async afterAddedToRoom(c, m) {
+    m.props.respawns = (m.props.respawns as number) ?? 0;
+    m.props.extraMultiClaw = (m.props.extraMultiClaw as number) ?? 0;
+    await Cmd.applyPower(c, m.creature, 'adaptable', 1, m.creature);
+    await Cmd.applyPower(c, m.creature, 'enrage', asc(m.props.ascension as number, 'deadly', 3, 2), m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const biteDmg = asc(a, 'deadly', 22, 20);
+    const skullDmg = asc(a, 'deadly', 16, 14);
+    const clawDmg = asc(a, 'deadly', 11, 10);
+    const lacerateDmg = asc(a, 'deadly', 11, 10);
+    const burnCount = asc(a, 'deadly', 5, 3);
+    const growlStr = asc(a, 'deadly', 3, 2);
+    const secondHp = asc(a, 'tough', 212, 200);
+    const thirdHp = asc(a, 'tough', 313, 300);
+    const respawn = new MoveState(
+      'RESPAWN_MOVE',
+      async (c, mm) => {
+        const n = ((mm.props.respawns as number) ?? 0) + 1;
+        mm.props.respawns = n;
+        mm.creature.reviving = false;
+        const ap = mm.creature.getPower('adaptable');
+        if (ap) ap.data = { ...(ap.data ?? {}), reviving: false };
+        const hp = n === 1 ? secondHp : thirdHp;
+        mm.creature.maxHp = hp;
+        mm.creature.hp = hp;
+        c.addLog('log.heal', { target: c.creatureName(mm.creature), amount: hp }, 'good');
+        if (n === 1) {
+          await Cmd.applyPower(c, mm.creature, 'painful_stabs', 1, mm.creature);
+        } else {
+          await Cmd.applyPower(c, mm.creature, 'nemesis', 1, mm.creature);
+          const adapt = mm.creature.getPower('adaptable');
+          if (adapt) c.removePower(adapt);
+          const stabs = mm.creature.getPower('painful_stabs');
+          if (stabs) c.removePower(stabs);
+        }
+      },
+      [{ kind: 'heal' }, { kind: 'buff' }],
+      'REVIVE_BRANCH',
+      true,
+    );
+    const bite = new MoveState('BITE_MOVE', async (c, mm) => monsterAttack(c, mm, biteDmg), [
+      { kind: 'attack', damage: biteDmg },
+    ]);
+    const skullBash = new MoveState(
+      'SKULL_BASH_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, skullDmg);
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'vulnerable', 1, mm.creature);
+        }
+      },
+      [{ kind: 'attack', damage: skullDmg }, { kind: 'debuff' }],
+    );
+    const multiClaw = new MoveState(
+      'MULTI_CLAW_MOVE',
+      async (c, mm) => {
+        const extra = (mm.props.extraMultiClaw as number) ?? 0;
+        await monsterAttack(c, mm, clawDmg, 3 + extra);
+        mm.props.extraMultiClaw = extra + 1;
+      },
+      [{ kind: 'attack', damage: clawDmg, hits: 3 }],
+    );
+    const lacerate = new MoveState('PHASE3_LACERATE_MOVE', async (c, mm) => monsterAttack(c, mm, lacerateDmg, 3), [
+      { kind: 'attack', damage: lacerateDmg, hits: 3 },
+    ]);
+    const bigPounce = new MoveState('BIG_POUNCE', async (c, mm) => monsterAttack(c, mm, 45), [
+      { kind: 'attack', damage: 45 },
+    ]);
+    const burningGrowl = new MoveState(
+      'BURNING_GROWL_MOVE',
+      async (c, mm) => {
+        for (let i = 0; i < burnCount; i++) c.generateCard('burn', 'discard');
+        c.addLog('log.enemyAddsCards', { n: burnCount, card: 'Burn' });
+        await Cmd.applyPower(c, mm.creature, 'strength', growlStr, mm.creature);
+      },
+      [{ kind: 'status', count: burnCount }, { kind: 'buff' }],
+    );
+    const reviveBranch = new ConditionalBranchState('REVIVE_BRANCH');
+    reviveBranch.add((_c, mm) => ((mm.props.respawns as number) ?? 0) < 2, 'MULTI_CLAW_MOVE');
+    reviveBranch.add(() => true, 'PHASE3_LACERATE_MOVE');
+    respawn.followUpId = 'REVIVE_BRANCH';
+    bite.followUpId = 'SKULL_BASH_MOVE';
+    skullBash.followUpId = 'BITE_MOVE';
+    multiClaw.followUpId = 'MULTI_CLAW_MOVE';
+    lacerate.followUpId = 'BIG_POUNCE';
+    bigPounce.followUpId = 'BURNING_GROWL_MOVE';
+    burningGrowl.followUpId = 'PHASE3_LACERATE_MOVE';
+    return new MonsterMachine(
+      [respawn, bite, skullBash, multiClaw, lacerate, bigPounce, burningGrowl, reviveBranch],
+      bite,
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Glory encounters (Act 4)
+// ---------------------------------------------------------------------------
+
+const genc = (
+  id: string,
+  weak: boolean,
+  build: EncounterDef['build'],
+  kind: EncounterDef['kind'] = 'monster',
+): EncounterDef => ({
+  id,
+  nameKey: `encounter.${id}`,
+  act: 'glory',
+  weak,
+  kind,
+  build,
+});
+
+function createScrolls(rng: Rng, count: number): { id: string; props?: Record<string, any>; slot?: string | null }[] {
+  const start = rng.nextInt(3);
+  const out: { id: string; props?: Record<string, any>; slot?: string | null }[] = [];
+  for (let index = 0; index < count; index++) {
+    const starterMoveIdx = index === 3 ? 2 : (start + index) % 3;
+    out.push({ id: 'scroll_of_biting', props: { starterMoveIdx } });
+  }
+  return out;
+}
+
+registerEncounter(genc('aeonglass_boss', false, () => [{ id: 'aeonglass' }], 'boss'));
+registerEncounter(genc('axebots_normal', false, () => [{ id: 'axebot', slot: 'front' }]));
+registerEncounter(genc('construct_menagerie_normal', false, () => [
+  { id: 'punch_construct' },
+  { id: 'cubex_construct' },
+  { id: 'cubex_construct' },
+]));
+registerEncounter(genc('devoted_sculptor_weak', true, () => [{ id: 'devoted_sculptor' }]));
+registerEncounter(genc('fabricator_normal', false, () => [{ id: 'fabricator', slot: 'fabricator' }]));
+registerEncounter(genc('frog_knight_normal', false, () => [{ id: 'frog_knight' }]));
+registerEncounter(genc('globe_head_normal', false, () => [{ id: 'globe_head' }]));
+registerEncounter(
+  genc(
+    'knights_elite',
+    false,
+    () => [
+      { id: 'flail_knight', slot: 'first' },
+      { id: 'spectral_knight', slot: 'second' },
+      { id: 'magi_knight', slot: 'third' },
+    ],
+    'elite',
+  ),
+);
+registerEncounter(genc('mecha_knight_elite', false, () => [{ id: 'mecha_knight' }], 'elite'));
+registerEncounter(genc('owl_magistrate_normal', false, () => [{ id: 'owl_magistrate' }]));
+registerEncounter(
+  genc('queen_boss', false, () => [
+    { id: 'torch_head_amalgam', slot: 'amalgam' },
+    { id: 'queen', slot: 'queen' },
+  ], 'boss'),
+);
+registerEncounter(genc('scrolls_of_biting_normal', false, (rng: Rng) => createScrolls(rng, 4)));
+registerEncounter(genc('scrolls_of_biting_weak', true, (rng: Rng) => createScrolls(rng, 3)));
+registerEncounter(genc('slimed_berserker_normal', false, () => [{ id: 'slimed_berserker' }]));
+registerEncounter(genc('soul_nexus_elite', false, () => [{ id: 'soul_nexus' }], 'elite'));
+registerEncounter(genc('test_subject_boss', false, () => [{ id: 'test_subject' }], 'boss'));
+registerEncounter(genc('the_lost_and_forgotten_normal', false, () => [
+  { id: 'the_lost' },
+  { id: 'the_forgotten' },
+]));
+registerEncounter(genc('turret_operator_weak', true, () => [
+  { id: 'living_shield' },
+  { id: 'turret_operator' },
+]));

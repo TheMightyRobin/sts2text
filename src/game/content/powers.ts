@@ -1355,3 +1355,311 @@ registerPower({
     }
   },
 });
+
+// ---------------------------------------------------------------------------
+// Glory (Act 4) powers — ported from sts2-sim Models/Powers/*.cs
+// ---------------------------------------------------------------------------
+
+/** Downgrade / restore an upgraded combat card (DampenPower: CardCmd.RemoveAllUpgrades / Upgrade). */
+function setCardUpgradeState(card: CardInst, upgraded: boolean): void {
+  const def = getCardDef(card.defId);
+  const vals: Record<string, number> = { ...def.base };
+  if (upgraded && def.upgrade) def.upgrade(vals);
+  card.upgraded = upgraded;
+  card.vals = vals;
+  card.cost = upgraded && def.upgradeCost !== undefined ? def.upgradeCost : def.cost;
+}
+
+/** FakeUpgrade() on a Wither card: +3 end-of-turn damage per level. */
+export function fakeUpgradeWither(card: CardInst): void {
+  card.vals.damage = (card.vals.damage ?? 3) + 3;
+}
+
+/** Generate a Wither into a pile with `upgrades` FakeUpgrade levels; optional random insertion index. */
+export function generateWither(c: any, upgrades: number, pile: 'hand' | 'discard', randomPos = false): CardInst {
+  const card: CardInst = c.generateCard('wither', pile);
+  for (let i = 0; i < upgrades; i++) fakeUpgradeWither(card);
+  if (randomPos) {
+    const arr: CardInst[] = pile === 'discard' ? c.discardPile : c.hand;
+    const i = arr.indexOf(card);
+    if (i >= 0) {
+      arr.splice(i, 1);
+      const pos = c.rngs.shuffle.nextInt(arr.length + 1);
+      arr.splice(pos, 0, card);
+    }
+  }
+  return card;
+}
+
+// Axebot: when killed, a new Axebot (with StockAmount - 1) takes its place.
+registerPower({
+  id: 'stock',
+  type: 'Buff',
+  stack: 'counter',
+  async afterDeath(c, p) {
+    if (p.amount <= 0) return;
+    const owner = p.owner as Creature;
+    const slot = owner.slotName;
+    await c.summonMonster('axebot', { stockAmount: p.amount - 1 }, slot);
+  },
+});
+
+// Globe Head: Power cards the player plays deal `amount` unpowered damage to the player (Galvanized affliction).
+registerPower({
+  id: 'galvanic',
+  type: 'Buff',
+  stack: 'counter',
+  async afterCardPlayed(c, p, play) {
+    if (!play?.card) return;
+    const def = getCardDef(play.card.defId);
+    if (def.type !== 'Power') return;
+    const player = c.playerCreature as Creature;
+    if (!player.alive) return;
+    await c.damage([player], p.amount, VP.Unpowered | VP.Move, null, null);
+  },
+});
+
+// Owl Magistrate: takes 50% less attack damage until it lands.
+registerPower({
+  id: 'soar',
+  type: 'Buff',
+  stack: 'single',
+  modifyDamageMultiplicative(_c, p, target, _amount, props) {
+    return target === p.owner && isPoweredAttack(props) ? 0.5 : 1;
+  },
+});
+
+// Spectral Knight: ALL the player's cards are Ethereal while Spectral Knight is alive.
+// Implemented in Combat.endTurn (cards in hand exhaust) and removed via afterAnyDeath.
+registerPower({
+  id: 'hex',
+  type: 'Debuff',
+  stack: 'single',
+  afterAnyDeath(c, p, dead) {
+    if (p.applier && dead === p.applier) c.removePower(p);
+  },
+});
+
+// Magi Knight: ALL the player's upgraded cards are Downgraded while any Magi Knight lives.
+registerPower({
+  id: 'dampen',
+  type: 'Debuff',
+  stack: 'single',
+  afterApplied(c, p, applier) {
+    const cards: CardInst[] = [];
+    for (const pile of [c.hand, c.drawPile, c.discardPile, c.exhaustPile, c.playPile] as CardInst[][]) {
+      for (const card of pile) if (card.upgraded) cards.push(card);
+    }
+    p.data = { ...(p.data ?? {}), downgraded: cards, casters: applier ? [applier] : [] };
+    for (const card of cards) setCardUpgradeState(card, false);
+  },
+  afterAnyDeath(c, p, dead) {
+    const data = p.data ?? {};
+    const casters = ((data.casters as Creature[]) ?? []).filter((x) => x !== dead && x.alive);
+    p.data = { ...data, casters };
+    if (casters.length > 0) return;
+    const downgraded = (data.downgraded as CardInst[]) ?? [];
+    for (const card of downgraded) setCardUpgradeState(card, true);
+    p.data = { ...p.data, downgraded: [] };
+    c.removePower(p);
+  },
+});
+
+// Scroll of Biting: unblocked attack damage dealt to the player lowers the player's Max HP by `amount`.
+registerPower({
+  id: 'paper_cuts',
+  type: 'Buff',
+  stack: 'counter',
+  async afterDamageGiven(c, p, dealer, result, props, target) {
+    if (dealer !== p.owner || !target?.isPlayer || !isPoweredAttack(props) || result.unblocked <= 0) return;
+    const player = target as Creature;
+    if (!player.alive) return;
+    const newMax = Math.max(1, player.maxHp - p.amount);
+    if (newMax < player.hp) {
+      await c.damage([player], player.hp - newMax, VP.Unblockable | VP.Unpowered, null, null);
+    }
+    player.maxHp = newMax;
+    c.player.maxHp = newMax;
+  },
+});
+
+// Living Shield: at the start of the player's turn, Turret Operator gains `amount` Block.
+registerPower({
+  id: 'rampart',
+  type: 'Buff',
+  stack: 'counter',
+  async afterSideTurnStart(c, p, side) {
+    if (side !== 'player') return;
+    for (const e of c.enemies as Creature[]) {
+      if (e.alive && e.monster?.defId === 'turret_operator') {
+        await Cmd.gainBlock(c, e, p.amount, VP.Unpowered, null);
+      }
+    }
+  },
+});
+
+// The Lost: steals Strength the player loses to it and returns it when The Lost dies.
+registerPower({
+  id: 'possess_strength',
+  type: 'Buff',
+  stack: 'single',
+  afterPowerApplied(_c, p, target, powerId, amount, applier) {
+    if (powerId !== 'strength' || amount >= 0 || applier !== p.owner || !target?.isPlayer) return;
+    p.data = { ...(p.data ?? {}), stolen: ((p.data?.stolen as number) ?? 0) + amount };
+  },
+  async afterDeath(c, p) {
+    const stolen = (p.data?.stolen as number) ?? 0;
+    if (stolen < 0 && c.playerCreature.alive) {
+      await Cmd.applyPower(c, c.playerCreature as Creature, 'strength', -stolen, null);
+    }
+    p.data = { ...(p.data ?? {}), stolen: 0 };
+  },
+});
+
+// The Forgotten: steals Dexterity the player loses to it and returns it when The Forgotten dies.
+registerPower({
+  id: 'possess_speed',
+  type: 'Buff',
+  stack: 'single',
+  afterPowerApplied(_c, p, target, powerId, amount, applier) {
+    if (powerId !== 'dexterity' || amount >= 0 || applier !== p.owner || !target?.isPlayer) return;
+    p.data = { ...(p.data ?? {}), stolen: ((p.data?.stolen as number) ?? 0) + amount };
+  },
+  async afterDeath(c, p) {
+    const stolen = (p.data?.stolen as number) ?? 0;
+    if (stolen < 0 && c.playerCreature.alive) {
+      await Cmd.applyPower(c, c.playerCreature as Creature, 'dexterity', -stolen, null);
+    }
+    p.data = { ...(p.data ?? {}), stolen: 0 };
+  },
+});
+
+// Aeonglass: every `amount` cards the player plays, add a Wither to the player's hand.
+registerPower({
+  id: 'withering_presence',
+  type: 'Buff',
+  stack: 'counter',
+  afterCardPlayed(c, p, play) {
+    if (!play || play.player !== c.playerCreature) return;
+    const played = ((p.data?.played as number) ?? 0) + 1;
+    if (played < p.amount) {
+      p.data = { ...(p.data ?? {}), played };
+      return;
+    }
+    p.data = { ...(p.data ?? {}), played: 0 };
+    const m = p.owner.monster;
+    const upgrades = (m?.props?.witherUpgradeCount as number) ?? 0;
+    generateWither(c, upgrades, 'hand');
+  },
+});
+
+// Test Subject: when it would die, it instead revives even stronger (performs RESPAWN_MOVE at 0 HP).
+registerPower({
+  id: 'adaptable',
+  type: 'Buff',
+  stack: 'single',
+  preventDeath(c, p) {
+    const owner = p.owner as Creature;
+    const m = owner.monster;
+    if (!m || m.defId !== 'test_subject') return false;
+    const respawns = (m.props.respawns as number) ?? 0;
+    if (respawns >= 2) return false;
+    if (p.data?.reviving) return true;
+    p.data = { ...(p.data ?? {}), reviving: true };
+    owner.reviving = true;
+    if (m.machine) c.stunMonster(m, 'RESPAWN_MOVE');
+    return true;
+  },
+});
+
+// Test Subject: whenever the player plays a Skill, gains `amount` Strength.
+registerPower({
+  id: 'enrage',
+  type: 'Buff',
+  stack: 'counter',
+  async afterCardPlayed(c, p, play) {
+    if (!play?.card) return;
+    if (getCardDef(play.card.defId).type !== 'Skill') return;
+    await Cmd.applyPower(c, p.owner, 'strength', p.amount, p.owner);
+  },
+});
+
+// Test Subject (form 2): unblocked attack damage to the player adds `amount` Wounds to the discard pile.
+registerPower({
+  id: 'painful_stabs',
+  type: 'Buff',
+  stack: 'counter',
+  afterDamageGiven(c, p, dealer, result, props, target) {
+    if (dealer !== p.owner || !target?.isPlayer || !isPoweredAttack(props) || result.unblocked <= 0) return;
+    for (let i = 0; i < p.amount; i++) c.generateCard('wound', 'discard');
+    c.addLog('log.enemyAddsCards', { n: p.amount, card: 'Wound' });
+  },
+});
+
+// Test Subject (form 3): at the end of every other turn, gains Intangible 1.
+registerPower({
+  id: 'nemesis',
+  type: 'Buff',
+  stack: 'single',
+  async afterSideTurnEnd(c, p, _side, participants) {
+    if (!participants.includes(p.owner)) return;
+    const on = !p.data?.intangible;
+    p.data = { ...(p.data ?? {}), intangible: on };
+    if (on) {
+      await Cmd.applyPower(c, p.owner, 'intangible', 1, p.owner);
+    } else {
+      const it = p.owner.getPower('intangible');
+      if (it) c.removePower(it);
+    }
+  },
+});
+
+function resetChainsOfBinding(p: PowerInst): void {
+  p.data = { ...(p.data ?? {}), count: 0, played: false, bound: new Set<number>() };
+}
+
+// Queen: the first `amount` cards drawn each turn are Bound (only one Bound card can be played per turn).
+registerPower({
+  id: 'chains_of_binding',
+  type: 'Debuff',
+  stack: 'counter',
+  afterApplied(_c, p) {
+    resetChainsOfBinding(p);
+  },
+  afterCardDrawn(c, p, card) {
+    if (c.side !== 'player' || p.owner !== c.playerCreature) return;
+    const data = p.data ?? (p.data = { count: 0, played: false, bound: new Set<number>() });
+    const bound = (data.bound as Set<number>) ?? (data.bound = new Set<number>());
+    if (bound.has(card.uid)) return;
+    if (((data.count as number) ?? 0) >= p.amount) return;
+    data.count = ((data.count as number) ?? 0) + 1;
+    bound.add(card.uid);
+  },
+  beforeCardPlayed(c, p, play) {
+    if (!play || play.player !== p.owner) return;
+    const bound = p.data?.bound as Set<number> | undefined;
+    if (bound?.has(play.card.uid)) p.data!.played = true;
+  },
+  canPlay(c, p, card) {
+    const data = p.data;
+    if (!data) return null;
+    const bound = data.bound as Set<number> | undefined;
+    if (bound?.has(card.uid) && data.played) return 'reason.bound';
+    return null;
+  },
+  afterSideTurnEnd(c, p, side) {
+    if (side === 'player') resetChainsOfBinding(p);
+  },
+});
+
+// Zapbot: at the end of its turn, gains `amount` Strength.
+registerPower({
+  id: 'high_voltage',
+  type: 'Buff',
+  stack: 'counter',
+  async afterSideTurnEnd(c, p, _side, participants) {
+    if (participants.includes(p.owner)) {
+      await Cmd.applyPower(c, p.owner, 'strength', p.amount, p.owner);
+    }
+  },
+});

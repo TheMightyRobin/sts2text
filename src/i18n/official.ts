@@ -159,6 +159,8 @@ export const OFFICIAL_CARDS: Record<string, string> = {
   beckon: 'BECKON',
   toxic: 'TOXIC',
   frantic_escape: 'FRANTIC_ESCAPE',
+  burn: 'BURN',
+  wither: 'WITHER',
 };
 
 export const OFFICIAL_POWERS: Record<string, string> = {
@@ -245,6 +247,23 @@ export const OFFICIAL_POWERS: Record<string, string> = {
   swipe: 'SWIPE_POWER',
   burrowed: 'BURROWED_POWER',
   sandpit: 'SANDPIT_POWER',
+
+  stock: 'STOCK_POWER',
+  galvanic: 'GALVANIC_POWER',
+  soar: 'SOAR_POWER',
+  hex: 'HEX_POWER',
+  dampen: 'DAMPEN_POWER',
+  paper_cuts: 'PAPER_CUTS_POWER',
+  rampart: 'RAMPART_POWER',
+  possess_strength: 'POSSESS_STRENGTH_POWER',
+  possess_speed: 'POSSESS_SPEED_POWER',
+  withering_presence: 'WITHERING_PRESENCE_POWER',
+  adaptable: 'ADAPTABLE_POWER',
+  painful_stabs: 'PAINFUL_STABS_POWER',
+  nemesis: 'NEMESIS_POWER',
+  enrage: 'ENRAGE_POWER',
+  chains_of_binding: 'CHAINS_OF_BINDING_POWER',
+  high_voltage: 'HIGH_VOLTAGE_POWER',
 };
 
 export const OFFICIAL_RELICS: Record<string, string> = {
@@ -369,6 +388,32 @@ export const OFFICIAL_MONSTERS: Record<string, string> = {
   thieving_hopper: 'THIEVING_HOPPER',
   tough_egg: 'TOUGH_EGG',
   tunneler: 'TUNNELER',
+
+  aeonglass: 'AEONGLASS',
+  axebot: 'AXEBOT',
+  devoted_sculptor: 'DEVOTED_SCULPTOR',
+  fabricator: 'FABRICATOR',
+  flail_knight: 'FLAIL_KNIGHT',
+  frog_knight: 'FROG_KNIGHT',
+  globe_head: 'GLOBE_HEAD',
+  guardbot: 'GUARDBOT',
+  living_shield: 'LIVING_SHIELD',
+  magi_knight: 'MAGI_KNIGHT',
+  mecha_knight: 'MECHA_KNIGHT',
+  noisebot: 'NOISEBOT',
+  owl_magistrate: 'OWL_MAGISTRATE',
+  queen: 'QUEEN',
+  scroll_of_biting: 'SCROLL_OF_BITING',
+  slimed_berserker: 'SLIMED_BERSERKER',
+  soul_nexus: 'SOUL_NEXUS',
+  spectral_knight: 'SPECTRAL_KNIGHT',
+  stabbot: 'STABBOT',
+  test_subject: 'TEST_SUBJECT',
+  the_forgotten: 'THE_FORGOTTEN',
+  the_lost: 'THE_LOST',
+  torch_head_amalgam: 'TORCH_HEAD_AMALGAM',
+  turret_operator: 'TURRET_OPERATOR',
+  zapbot: 'ZAPBOT',
 };
 
 export const OFFICIAL_ENCOUNTERS: Record<string, string> = {
@@ -437,6 +482,25 @@ export const OFFICIAL_ENCOUNTERS: Record<string, string> = {
   the_obscura_normal: 'THE_OBSCURA_NORMAL',
   thieving_hopper_weak: 'THIEVING_HOPPER_WEAK',
   tunneler_weak: 'TUNNELER_WEAK',
+
+  aeonglass_boss: 'AEONGLASS_BOSS',
+  axebots_normal: 'AXEBOTS_NORMAL',
+  construct_menagerie_normal: 'CONSTRUCT_MENAGERIE_NORMAL',
+  devoted_sculptor_weak: 'DEVOTED_SCULPTOR_WEAK',
+  fabricator_normal: 'FABRICATOR_NORMAL',
+  frog_knight_normal: 'FROG_KNIGHT_NORMAL',
+  globe_head_normal: 'GLOBE_HEAD_NORMAL',
+  knights_elite: 'KNIGHTS_ELITE',
+  mecha_knight_elite: 'MECHA_KNIGHT_ELITE',
+  owl_magistrate_normal: 'OWL_MAGISTRATE_NORMAL',
+  queen_boss: 'QUEEN_BOSS',
+  scrolls_of_biting_normal: 'SCROLLS_OF_BITING_NORMAL',
+  scrolls_of_biting_weak: 'SCROLLS_OF_BITING_WEAK',
+  slimed_berserker_normal: 'SLIMED_BERSERKER_NORMAL',
+  soul_nexus_elite: 'SOUL_NEXUS_ELITE',
+  test_subject_boss: 'TEST_SUBJECT_BOSS',
+  the_lost_and_forgotten_normal: 'THE_LOST_AND_FORGOTTEN_NORMAL',
+  turret_operator_weak: 'TURRET_OPERATOR_WEAK',
 };
 
 export const OFFICIAL_KEYWORDS: Record<string, string> = {

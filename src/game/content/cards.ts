@@ -809,6 +809,39 @@ registerCard({
   fx: () => [],
 });
 
+// Burn (Glory): Unplayable. At the end of your turn, if this is in your hand, take 2 damage.
+registerCard({
+  id: 'burn',
+  type: 'Status',
+  rarity: 'Status',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable'],
+  base: { damage: 2 },
+  fx: (v) => [dmgFx(v.damage)],
+  async onTurnEndInHand(c: any, card: CardInst) {
+    if (!c.playerCreature.alive) return;
+    await c.damage([c.playerCreature], card.vals.damage ?? 2, VP.Unpowered | VP.Move, c.playerCreature, card);
+  },
+});
+
+// Wither (Aeonglass): Unplayable. At the end of your turn, if this is in your hand, take 3 damage.
+// FakeUpgrade (Aeonglass' Increasing Intensity) raises vals.damage by 3 each time.
+registerCard({
+  id: 'wither',
+  type: 'Status',
+  rarity: 'Status',
+  target: 'Self',
+  cost: -1,
+  keywords: ['Unplayable'],
+  base: { damage: 3 },
+  fx: (v) => [dmgFx(v.damage)],
+  async onTurnEndInHand(c: any, card: CardInst) {
+    if (!c.playerCreature.alive) return;
+    await c.damage([c.playerCreature], card.vals.damage ?? 3, VP.Unpowered | VP.Move, c.playerCreature, card);
+  },
+});
+
 // Infection: Unplayable. At the end of your turn, if this is in your hand, take 3 damage.
 registerCard({
   id: 'infection',

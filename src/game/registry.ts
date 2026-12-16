@@ -12,6 +12,8 @@ export interface MonsterDef {
   generateMachine: (m: any) => any;
   /** Called once when the monster enters combat (AfterAddedToRoom). */
   afterAddedToRoom?: (c: any, m: any) => Promise<void> | void;
+  /** MonsterModel.AfterDeath: fired on surviving enemies when another enemy dies (Queen). */
+  afterAllyDied?: (c: any, m: any, dead: any) => Promise<void> | void;
   /** Monster-level description fragments for the inspect view. */
   info?: Fx[];
 }

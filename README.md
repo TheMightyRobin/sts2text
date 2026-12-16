@@ -115,6 +115,22 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   Slumber / Hatch / Disintegration / Mind Rot / Sloth / Waste Away / Back Attack / Surrounded / Crab Rage /
   Escape Artist / Flutter / Swipe / Burrowed / Sandpit 与状态牌 Toxic / Frantic Escape；Surrounded 背击增伤、
   Frantic Escape 战斗内涨价、卡牌偷取与归还（Swipe）等引擎钩子均已接入。
+- **第四幕「Glory」完整遭遇表**（逐条移植 `Glory.cs` / `GloryEncounters.BatchA/BatchB/Bosses.cs` 与对应怪物/能力）：
+  3 个弱遭遇（Devoted Sculptor（Ritual 9）、Scrolls of Biting（3 卷，随机起手）、Turret Operator（Living Shield +
+  Turret Operator））、9 个普通遭遇（Axebots（Stock 2，击杀后原地补位并 +10 最大生命）、Construct Menagerie（Punch
+  Construct + 2 Cubex Construct）、Fabricator（bot1..bot4 召唤 Guardbot/Noisebot/Zapbot/Stabbot，4 个存活队友后改为
+  Disintegrate）、Frog Knight（Plating + 半血 Beetle Charge）、Globe Head（Galvanic：玩家打能力牌受 6/8 伤害）、
+  Owl Magistrate（Soar 减半 → Verdict 移除）、Scrolls of Biting（4 卷，第 4 卷固定从 More Teeth 起手）、Slimed
+  Berserker（10 Slimed 入弃牌堆）、The Lost & The Forgotten（Possess Strength / Speed 偷取并归还））、3 个精英
+  （Knights（Flail Knight / Spectral Knight（Hex 全场虚无）/ Magi Knight（Dampen 降级全部升级牌））、Mecha Knight
+  （Artifact 3，Flamethrower 塞 4 张 Burn）、Soul Nexus）、3 个 Boss（Aeonglass（Withering Presence + Increasing
+  Intensity 强化凋零）、Queen（Torch Head Amalgam 随从；Puppet Strings 的 Chains of Binding 每回合前 3 张抽牌被束缚、
+  同回合只能打 1 张束缚牌；You Are Mine；随从阵亡后转为 Off With Your Head → Execution → Enrage）、Test Subject（三形态
+  复活：Adaptable + Enrage → Painful Stabs + Multi Claw 连击递增 → Nemesis 无实体 + Phase 3 Lacerate / Big Pounce /
+  Burning Growl））。新增能力 Stock / Galvanic / Soar / Hex / Dampen / Paper Cuts / Rampart / Possess Strength /
+  Possess Speed / Withering Presence / Adaptable / Enrage / Painful Stabs / Nemesis / Chains of Binding /
+  High Voltage 与状态牌 Burn / Wither（可被 FakeUpgrade 叠加回合末伤害）；引擎新增 `afterAnyDeath` 能力钩子、
+  怪物级 `afterAllyDied` 钩子（Queen 随从死亡转阶段）与 0 HP 复活行动（Test Subject 在敌方回合以 RESPAWN_MOVE 复活）。
 - **升阶（A1-A7 已覆盖的部分）**：A1 精英节点更多；A2 初始生命为 80%；A3 战斗金币 ×0.75；A4 药水栏 -1；
   A5 初始牌组加入「进阶之灾」（Eternal/Unplayable/Ethereal，不可移除/变化）；A6 商店删牌 100 金；
   A7 卡牌奖励稀有度概率调整。怪物血量/伤害的 A8/A9 数值已随怪物定义接入（`ToughEnemies`/`DeadlyEnemies`）。
@@ -131,7 +147,6 @@ node tools/extract-official-loc.mjs --game "<游戏目录>"   # 或显式指定
   各幕点数按原版抽取（Overgrowth/Underdocks 休息 7±1 与 ? 12±1；Hive 6±1 / ?-1；Glory 5-6 / ?-1；
   A1+ 精英 8 个）。A10 终幕自动挂第二个 Boss 节点；幕列表按 `act_selection` 随机（Overgrowth/Underdocks）。
 - **尚未完成 / 路线图**：
-  - 第四幕（Glory）全部遭遇、精英、Boss 与对应能力；
   - 随机事件房（当前"未知"固定给金币）；
   - 其余 5 个角色（Silent / Defect / Necrobinder / Regent / Fool）及其卡池、初始牌组/遗物；
   - 依赖上述内容的涅奥遗物：Kaleidoscope（其他角色卡池）、Lead Paperweight（无色卡池）；Massive Scroll 为
@@ -151,7 +166,7 @@ src/i18n/locales/  16 语言界面/命令文本
 src/tui/         screen.ts app.ts render.ts         —— 字符屏幕、状态机、渲染
 src/main.ts      xterm 接入
 tests/           rng.test.ts combat.test.ts official.test.ts smoke.test.ts ui.test.ts neow.test.ts
-                 ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts act3.test.ts
+                 ironclad.test.ts relics2.test.ts map.test.ts act1.test.ts act2.test.ts act3.test.ts act4.test.ts
 tools/           extract-official-loc.mjs             —— 从本机游戏 .pck 抽取官方本地化
 ```
 
