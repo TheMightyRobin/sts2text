@@ -21,6 +21,26 @@ npm test           # Node 冒烟测试：加载 wasm，跑通铁甲战士 涅奥
 
 支持语言：简体中文 / English（默认中文，可用 `?lang=en` 或界面内 `lang zh|en` 切换）。
 
+## 部署到 Cloudflare
+
+本仓库使用 Cloudflare Workers 静态资源托管（纯静态，无 Worker 逻辑），`wrangler.jsonc` 已把
+`assets.directory` 指向 `./dist`。在 Cloudflare 控制台用 GitHub 仓库
+`TheMightyRobin/sts2text` 创建 Workers 项目时填写：
+
+| 项目 | 值 |
+| --- | --- |
+| 项目名称 | `sts2text` |
+| 构建命令 | `npm run build` |
+| 部署命令 | `npx wrangler deploy` |
+| 预览命令 | `npx wrangler versions upload` |
+
+本地手动部署（需先 `npx wrangler login`）：
+
+```bash
+npm run build
+npx wrangler deploy
+```
+
 ## 操作
 
 启动后直接键入命令，回车执行；`Tab` 或 `Ctrl+C` 清空输入，`Esc` 关闭浮层 / 取消目标选择。

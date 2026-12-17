@@ -83,11 +83,13 @@
 - 验证：无头 Chrome E2E 覆盖铁甲战士/故障机器人/储君/亡灵契约师（中文）与英文窄窗口：地图分栏/当前标记/图例/选项、
   遗物/球/星/奥斯提渲染、右侧记录与 `log` 覆盖层、刷新后从地图续档；`node tools/engine-smoke.mjs` 仍通过。
 
-## 里程碑 3 — 部署到 Cloudflare Pages
+## 里程碑 3 — 部署到 Cloudflare（Workers 静态资源）
 
-- [ ] 3a `vite build` 出 `dist/`；按需加 `public/_headers`（wasm 的 `application/wasm`、`no-transform`）
-      和 `public/_redirects`（如需 SPA fallback）。
-- [ ] 3b 连接 GitHub 仓库自动构建，或 `wrangler pages deploy dist`（`npx wrangler@latest`）。
+- [x] 3a `vite build` 出 `dist/`；新增 `wrangler.jsonc`（`name: sts2text`、`assets.directory: ./dist`、
+      `not_found_handling: single-page-application`），并加入 `wrangler` devDependency；
+      `npx wrangler deploy --dry-run` 通过（纯静态资源，不需要 `_headers` / `_redirects`）。
+- [ ] 3b 在 Cloudflare Workers Builds 连接 GitHub 仓库 `TheMightyRobin/sts2text`：项目名 `sts2text`、
+      构建命令 `npm run build`、部署命令 `npx wrangler deploy`、预览命令 `npx wrangler versions upload`。
 - **完成标准**：线上 URL 能玩、纯静态、无 Functions/Worker、刷新不丢存档。
 
 ## 里程碑 4 — 清理 + 收尾 ✅ 完成
