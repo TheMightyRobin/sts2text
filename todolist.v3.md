@@ -90,11 +90,15 @@
 - [ ] 3b 连接 GitHub 仓库自动构建，或 `wrangler pages deploy dist`（`npx wrangler@latest`）。
 - **完成标准**：线上 URL 能玩、纯静态、无 Functions/Worker、刷新不丢存档。
 
-## 里程碑 4 — 清理 + 收尾
+## 里程碑 4 — 清理 + 收尾 ✅ 完成
 
-- [ ] 4a 删除自研引擎（`src/game/content/cards_*` / `powers_*` / `combat.ts` / `relics.ts` / `characters.ts` 等），
+- [x] 4a 删除自研引擎（`src/game/content/cards_*` / `powers_*` / `combat.ts` / `relics.ts` / `characters.ts` 等），
       以及 `tools/_silent_cards_dump.txt`；确认 `src/i18n/` 若不再用则一并删。
-- [ ] 4b 更新 README：说明用 spire-mentor 引擎（MIT，引用 + 版权声明：卡牌文字属 Mega Crit，仅自用）。
+      实际删除：`src/game/`、`src/core/`、`src/i18n/`、旧界面 `src/tui/app.ts` + `src/tui/render.ts`、旧 `tests/`（全部只测旧引擎）、
+      `tools/extract-official-loc.mjs`、M1 临时页 `engine.html` + `src/engine/browser-smoke.ts`；
+      `vite.config.ts` 去掉 engine 入口、`tsconfig.json` 只含 `src`、`package.json` 移除 vitest/extract-loc（`npm test` 改跑 `tools/engine-smoke.mjs`）。
+- [x] 4b 更新 README：说明用 spire-mentor 引擎（MIT，引用 + 版权声明：卡牌文字属 Mega Crit，仅自用）。
+- **验证**：`npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全部通过。
 - **完成标准**：`git status` 干净，`npx tsc --noEmit` + `npx vitest run`（若有剩余测试）+ `npx vite build` 全绿。
 
 ## 验证命令

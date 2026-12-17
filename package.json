@@ -8,9 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "extract-loc": "node tools/extract-official-loc.mjs"
+    "test": "node tools/engine-smoke.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -18,7 +17,6 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.4"
   }
 }
