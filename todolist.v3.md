@@ -101,6 +101,25 @@
 - **验证**：`npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全部通过。
 - **完成标准**：`git status` 干净，`npx tsc --noEmit` + `npx vitest run`（若有剩余测试）+ `npx vite build` 全绿。
 
+## 里程碑 5 — 交互升级：桌面鼠标点击 + 移动端竖屏适配
+
+- [x] 5a 桌面端鼠标点击：沿用 xterm 终端渲染（配色、等宽文字风格不变），渲染时记录可点击热区，
+      `pointerup` 按字符格换算坐标命中后走与键盘相同的 action。
+      覆盖：战斗手牌出牌 / 待选目标点敌人 / 取消、结束回合按钮；地图节点（横向整图节点与选项列表均可点）；
+      事件/篝火/商店（购买项、移除、离开）/ 卡包/奖励与选牌（整张卡及分页 `‹ 上一页` `下一页 ›` 按钮）；
+      房间栏按钮 `牌组 / 遗物 / 记录 / 帮助`（浮层可切换，点击浮层内容/关闭区域或翻页按钮关闭/翻页）；
+      设置界面点击角色与开始；可点击区域悬停变手型。键盘命令、n/p、↑↓、PageUp/Down、滚轮全部保留。
+      实现：`Screen.hits`/`HitRegion` + `ClickAction`（engine-view），`Area.hitRows` 绘制时登记热区，
+      `main.ts` 监听 pointerdown/up/move（拖拽超过 6px 不算点击）、按 `.xterm-screen` 网格换算；
+      无头 Chrome 实测设置/事件选项/地图节点/出牌/结束回合/多敌人目标与取消/浮层开关/选牌分页与选牌全部通过。
+- [ ] 5b 移动端竖屏适配：只针对竖屏优化（不要求横屏），保持现配色与终端文字风格，仍走 xterm。
+      视口 `viewport-fit=cover` + `100dvh`/`visualViewport` + `safe-area-inset-*`；按屏宽动态字号（约 44 列，12–14px）；
+      窄屏紧凑布局（顶栏/房间栏按钮收拢、手牌改可点的大行、地图保留纵向/分页回退）；底部触控按钮栏
+      （牌组/遗物/记录/结束回合等），行动记录在竖屏默认隐藏、点击「记录」以浮层显示；
+      `touch-action: manipulation`、禁长按选中与页面回弹；点击操作不自动唤起软键盘，仅在显式输入时聚焦。
+- **完成标准**：桌面端可全鼠标通关一局（含目标选择、选牌分页、商店、浮层）；手机竖屏可正常游玩且行动记录可点击显隐；
+  `npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全绿。
+
 ## 验证命令
 
 ```bash

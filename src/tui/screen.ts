@@ -3,6 +3,8 @@
  * colors, bold/dim, single-line rounded boxes and text wrapping.
  */
 
+import type { ClickAction } from './engine-view';
+
 export interface Style {
   fg?: string;
   bg?: string;
@@ -40,6 +42,15 @@ interface Cell {
   st: Style;
   /** second half of a wide character */
   cont?: boolean;
+}
+
+/** A rectangular group of cells (inclusive origin, exclusive end) that reacts to clicks. */
+export interface HitRegion {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  action: ClickAction;
 }
 
 export function charWidth(cp: number): number {
@@ -189,11 +200,32 @@ export class Screen {
   readonly cols: number;
   readonly rows: number;
   cells: Cell[][];
+  /** Clickable regions registered while painting (later registrations sit on top). */
+  readonly hits: HitRegion[] = [];
 
   constructor(cols: number, rows: number) {
     this.cols = cols;
     this.rows = rows;
     this.cells = Array.from({ length: rows }, () => new Array<Cell>(cols).fill(null as any));
+  }
+
+  /** Add a clickable region, clamped to the screen bounds. */
+  addHit(region: HitRegion): void {
+    const x0 = Math.max(0, Math.floor(region.x));
+    const y0 = Math.max(0, Math.floor(region.y));
+    const x1 = Math.min(this.cols, Math.floor(region.x + region.w));
+    const y1 = Math.min(this.rows, Math.floor(region.y + region.h));
+    if (x1 <= x0 || y1 <= y0) return;
+    this.hits.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, action: region.action });
+  }
+
+  /** Topmost hit region covering the given cell, if any. */
+  hitAt(col: number, row: number): HitRegion | null {
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const h = this.hits[i]!;
+      if (col >= h.x && col < h.x + h.w && row >= h.y && row < h.y + h.h) return h;
+    }
+    return null;
   }
 
   clear(st: Style = {}): void {

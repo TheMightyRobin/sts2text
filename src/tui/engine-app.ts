@@ -11,7 +11,7 @@ import {
   ui,
   type Locale,
 } from './engine-text';
-import type { EnginePending, EngineState, EngineView, OverlayKind, SetupState } from './engine-view';
+import type { ClickAction, EnginePending, EngineState, EngineView, OverlayKind, SetupState } from './engine-view';
 
 const AUTOSAVE_KEY = 'sts2text.autosave';
 const LANG_KEY = 'sts2text.lang';
@@ -174,6 +174,33 @@ export class EngineApp {
   onWheel(deltaY: number): void {
     if (!Number.isFinite(deltaY) || deltaY === 0) return;
     this.pageBy(deltaY > 0 ? 1 : -1);
+  }
+
+  /** Click / tap on a rendered hit region (same semantics as typing the command). */
+  onClick(action: ClickAction): void {
+    if (this.busy) return;
+    const v = this.view;
+    switch (action.kind) {
+      case 'cancel':
+        this.handleEsc();
+        return;
+      case 'closeOverlay':
+        if (v.overlay) {
+          v.overlay = null;
+          this.onChange();
+        }
+        return;
+      case 'toggleOverlay':
+        if (v.phase === 'run') this.toggleOverlay(action.overlay);
+        return;
+      case 'page':
+        this.pageBy(action.delta);
+        return;
+      case 'command':
+        v.input = action.cmd;
+        void this.submit();
+        return;
+    }
   }
 
   private handleNavKey(data: string): boolean {

@@ -24,6 +24,14 @@ export interface OverlayState {
   page: number;
 }
 
+/** Action triggered by clicking a rendered hit region (mouse / tap). */
+export type ClickAction =
+  | { kind: 'command'; cmd: string }
+  | { kind: 'page'; delta: number }
+  | { kind: 'toggleOverlay'; overlay: OverlayKind }
+  | { kind: 'closeOverlay' }
+  | { kind: 'cancel' };
+
 export interface EngineView {
   phase: 'loading' | 'error' | 'setup' | 'run';
   fatalError: string;

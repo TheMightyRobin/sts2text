@@ -6,7 +6,7 @@
 
 import type { Step } from '../engine/client';
 import { C, charWidth, Screen, displayWidth, truncate, wrapText, type Style } from './screen';
-import type { EngineState, EngineView } from './engine-view';
+import type { ClickAction, EngineState, EngineView } from './engine-view';
 import {
   cardCost,
   cardGlyph,
@@ -128,6 +128,13 @@ class Area {
   blank(text = '', indent = 0): void {
     this.segs([{ text: text || ' ', st: { fg: C.fg } }], indent);
   }
+
+  /** Register a click region covering the rows drawn since `startRow` (relative to this area). */
+  hitRows(startRow: number, endRow: number, action: ClickAction, x = this.x, w = this.w): void {
+    const y0 = this.y + startRow;
+    const y1 = this.y + Math.max(startRow + 1, endRow);
+    this.s.addHit({ x, y: y0, w, h: y1 - y0, action });
+  }
 }
 
 function roomKind(step: Step, locale: Locale): string {
@@ -236,13 +243,67 @@ function drawTopBar(s: Screen, view: EngineView): void {
   }
 }
 
+function canSkipStep(step: Step): boolean {
+  const s: EngineState = step.state ?? {};
+  if (step.decision === 'card_reward') return s.can_skip !== false;
+  if (step.decision === 'card_select') {
+    const min = Number(s.min_select ?? 1);
+    return s.can_skip === true || min === 0 || (s.options ?? []).some((o: any) => o.action === 'skip_select' && o.enabled !== false);
+  }
+  return false;
+}
+
+function roomButtons(view: EngineView): { label: string; action: ClickAction; bold?: boolean }[] {
+  const locale = view.locale;
+  const step = view.step;
+  if (!step) return [];
+  const out: { label: string; action: ClickAction; bold?: boolean }[] = [];
+  if (step.decision === 'combat_play') {
+    if (view.pending) out.push({ label: ui(locale, 'btn.cancel'), action: { kind: 'cancel' } });
+    else out.push({ label: ui(locale, 'btn.endTurn'), action: { kind: 'command', cmd: 'end' }, bold: true });
+  }
+  if ((step.decision === 'card_reward' || step.decision === 'card_select') && canSkipStep(step)) {
+    out.push({ label: ui(locale, 'btn.skip'), action: { kind: 'command', cmd: 'skip' } });
+  }
+  if (step.decision === 'game_over') {
+    out.push({ label: ui(locale, 'btn.newRun'), action: { kind: 'command', cmd: 'new' } });
+  }
+  const chip = (kind: 'deck' | 'relics' | 'log' | 'help', key: string) => ({
+    label: ui(locale, key),
+    action: { kind: 'toggleOverlay', overlay: kind } as ClickAction,
+    bold: view.overlay?.kind === kind,
+  });
+  out.push(chip('deck', 'bar.deck'), chip('relics', 'bar.relics'), chip('log', 'bar.log'), chip('help', 'bar.help'));
+  return out;
+}
+
 function drawRoomBar(s: Screen, view: EngineView, title: string, rightEdge: number = s.cols - 1): void {
   if (!view.step) return;
   const y = 1;
-  let x = s.put(1, y, '◆ ', { fg: C.gold, bold: true });
-  s.put(x, y, truncate(title, Math.max(10, rightEdge - 4)), { fg: C.white, bold: true });
   const right = floorLabel(view.step, view.locale);
-  s.putRight(rightEdge, y, right, { fg: C.dim }, 20);
+  const floorX = Math.max(20, rightEdge - displayWidth(right));
+  const buttons = roomButtons(view);
+  const placed: { x: number; w: number; label: string; action: ClickAction; bold?: boolean }[] = [];
+  let cursor = floorX - 2;
+  for (let i = buttons.length - 1; i >= 0; i--) {
+    const b = buttons[i]!;
+    const w = displayWidth(b.label) + 2;
+    const x = cursor - w + 1;
+    if (x < 8) break;
+    placed.unshift({ x, w, ...b });
+    cursor = x - 2;
+  }
+  const limit = placed.length ? placed[0]!.x - 2 : floorX - 2;
+  let x = s.put(1, y, '◆ ', { fg: C.gold, bold: true });
+  const titleRoom = Math.max(0, limit - x);
+  if (titleRoom > 0) s.put(x, y, truncate(title, titleRoom), { fg: C.white, bold: true }, x + titleRoom);
+  s.put(floorX, y, right, { fg: C.dim }, rightEdge);
+  for (const p of placed) {
+    s.put(p.x, y, '[', { fg: C.muted }, p.x + p.w - 1);
+    s.put(p.x + 1, y, p.label, { fg: C.gold, bold: !!p.bold }, p.x + p.w - 1);
+    s.put(p.x + p.w - 1, y, ']', { fg: C.muted }, p.x + p.w);
+    s.addHit({ x: p.x, y, w: p.w, h: 1, action: p.action });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -377,9 +438,17 @@ function enemyLine(area: Area, e: any, pos: number, locale: Locale): void {
  * player status (HP / block / energy / stars / powers), relics, Defect orbs,
  * Necrobinder's Osty and the draw/discard/exhaust piles + potions.
  */
-function paintBattleSide(area: Area, s: EngineState, locale: Locale, opts: { showPiles: boolean }): void {
+function paintBattleSide(area: Area, s: EngineState, locale: Locale, opts: { showPiles: boolean; targetMode?: boolean }): void {
   const enemies: any[] = s.enemies ?? [];
-  for (let i = 0; i < enemies.length; i++) enemyLine(area, enemies[i], i, locale);
+  let aliveSeen = 0;
+  for (let i = 0; i < enemies.length; i++) {
+    const y0 = area.row;
+    enemyLine(area, enemies[i], i, locale);
+    if ((enemies[i].hp ?? 1) > 0) {
+      aliveSeen += 1;
+      if (opts.targetMode) area.hitRows(y0, area.row, { kind: 'command', cmd: String(aliveSeen) });
+    }
+  }
 
   // divider between board and player
   area.line('─'.repeat(area.w), { fg: C.border });
@@ -468,9 +537,10 @@ function paintBattleSide(area: Area, s: EngineState, locale: Locale, opts: { sho
   }
 }
 
-function paintCombat(area: Area, step: Step, locale: Locale): void {
+function paintCombat(area: Area, view: EngineView, step: Step): void {
+  const locale = view.locale;
   const s: EngineState = step.state ?? {};
-  paintBattleSide(area, s, locale, { showPiles: true });
+  paintBattleSide(area, s, locale, { showPiles: true, targetMode: !!view.pending });
   area.skip(1);
 
   const hand: any[] = s.hand ?? [];
@@ -486,7 +556,11 @@ function paintCombat(area: Area, step: Step, locale: Locale): void {
       const noEnergy = typeof c.cost === 'number' && typeof s.energy === 'number' && c.cost > s.energy;
       extra = `[${ui(locale, noEnergy ? 'combat.cannotAfford' : 'combat.unplayable')}]`;
     }
+    const y0 = area.row;
     cardOneLine(area, c, locale, { number: i + 1, numberColor: playable ? C.gold : C.muted, dim: !playable, extra });
+    // While choosing a target for the previous card, number keys pick enemies
+    // instead, so hand cards are not clickable in that mode.
+    if (!view.pending) area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
 }
 
@@ -529,12 +603,14 @@ function genericOptions(area: Area, step: Step, locale: Locale, opts: { withDesc
       }
     }
     if (looksLikeLocKey(title)) title = prettyLocKey(title);
+    const y0 = area.row;
     area.segs([
       { text: `${i + 1}. `, st: { fg: enabled ? C.gold : C.muted, bold: true } },
       { text: title, st: { fg: enabled ? C.white : C.dim, bold: true } },
       ...(enabled ? [] : [{ text: `  [${ui(locale, 'label.locked')}]`, st: { fg: C.dim } }]),
     ]);
     if (opts.withDescription && desc) area.wrap(desc, { fg: C.dim }, 4);
+    if (enabled) area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
 }
 
@@ -584,11 +660,13 @@ function paintMapChoices(
     const node = rowMap.get(c.row)?.get(c.col);
     const { glyph, color } = mapNodeStyle(node?.type);
     const fallback = `${mapTypeName(node?.type, locale)} (${c.col},${c.row})`;
+    const y0 = area.row;
     area.segs([
       { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
       { text: `${glyph} `, st: { fg: color, bold: true } },
       { text: c.label || fallback, st: { fg: C.white, bold: true } },
     ]);
+    area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
   if (choices.length === 0) area.line(ui(locale, 'map.noPath'), { fg: C.dim });
 }
@@ -735,6 +813,7 @@ function paintMapHorizontal(
       } else if (no !== undefined) {
         area.s.put(x - 1, y, String(no), { fg: C.gold, bold: true, underline: true }, maxX);
         area.s.put(x, y, glyph, { fg: color, bold: true, underline: true }, maxX);
+        area.s.addHit({ x: x - 1, y, w: 3, h: 1, action: { kind: 'command', cmd: String(no) } });
       } else {
         area.s.put(x, y, glyph, n.visited ? { fg: C.muted } : { fg: color }, maxX);
       }
@@ -803,10 +882,12 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
       for (let i = 0; i < choices.length; i++) {
         const c = choices[i];
         const label = c.label || `${mapTypeName('', locale)} (${c.col},${c.row})`;
+        const y0 = area.row;
         area.segs([
           { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
           { text: label, st: { fg: C.white, bold: true } },
         ]);
+        area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
       }
     } else {
       area.line(ui(locale, 'map.noPath'), { fg: C.dim });
@@ -885,6 +966,7 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
         } else if (no !== undefined) {
           area.s.put(gx - 1, yNode, String(no), { fg: C.gold, bold: true, underline: true }, maxX);
           area.s.put(gx, yNode, glyph, { fg: color, bold: true, underline: true }, maxX);
+          area.s.addHit({ x: gx - 1, y: yNode, w: 3, h: 1, action: { kind: 'command', cmd: String(no) } });
         } else {
           area.s.put(gx, yNode, glyph, n.visited ? { fg: C.muted } : { fg: color }, maxX);
         }
@@ -995,10 +1077,49 @@ function paginateByRows(heights: number[], capacity: number): number[][] {
   return pages;
 }
 
+/** Footer with clickable prev/next buttons around a centered info line. */
+function drawPagerFooter(
+  area: Area,
+  locale: Locale,
+  info: string,
+  prev?: ClickAction,
+  next?: ClickAction,
+  close?: ClickAction,
+): void {
+  const s = area.s;
+  const y = area.y + area.row;
+  const maxX = area.right;
+  let left = area.x;
+  let rightLimit = maxX;
+  if (prev) {
+    const label = ui(locale, 'pager.prev');
+    s.put(left, y, label, { fg: C.gold }, maxX);
+    s.addHit({ x: left, y, w: displayWidth(label), h: 1, action: prev });
+    left += displayWidth(label) + 2;
+  }
+  if (next) {
+    const label = ui(locale, 'pager.next');
+    const w = displayWidth(label);
+    const nx = maxX - w;
+    if (nx >= left) {
+      s.put(nx, y, label, { fg: C.gold }, maxX);
+      s.addHit({ x: nx, y, w, h: 1, action: next });
+      rightLimit = nx - 2;
+    }
+  }
+  const avail = rightLimit - left;
+  if (avail <= 0) return;
+  const text = truncate(info, avail);
+  const tw = displayWidth(text);
+  const cx = left + Math.max(0, Math.floor((avail - tw) / 2));
+  s.put(cx, y, text, { fg: C.dim }, rightLimit);
+  if (close && tw > 0) s.addHit({ x: cx, y, w: tw, h: 1, action: close });
+}
+
 /**
  * Page a list of detailed cards to fit the remaining area. Global card numbers
  * stay stable across pages (so typing the printed number always works) and a
- * footer shows the page range and navigation keys.
+ * footer shows the page range and clickable prev/next buttons.
  */
 function paintCardList(area: Area, view: EngineView, cards: any[], locale: Locale): void {
   if (cards.length === 0) {
@@ -1016,25 +1137,28 @@ function paintCardList(area: Area, view: EngineView, cards: any[], locale: Local
   view.listPages = totalPages;
   const indices = pages[page] ?? [];
   for (const idx of indices) {
+    const y0 = area.row;
     cardDetail(area, cards[idx], locale, { number: idx + 1 });
+    area.hitRows(y0, area.row, { kind: 'command', cmd: String(idx + 1) });
     area.skip(1);
   }
   if (totalPages > 1) {
     const first = (indices[0] ?? 0) + 1;
     const last = (indices[indices.length - 1] ?? 0) + 1;
     area.row = Math.max(0, area.h - 1);
-    area.segs([
-      {
-        text: ui(locale, 'pager.list', {
-          page: page + 1,
-          pages: totalPages,
-          from: first,
-          to: last,
-          total: cards.length,
-        }),
-        st: { fg: C.dim },
-      },
-    ]);
+    drawPagerFooter(
+      area,
+      locale,
+      ui(locale, 'pager.list', {
+        page: page + 1,
+        pages: totalPages,
+        from: first,
+        to: last,
+        total: cards.length,
+      }),
+      { kind: 'page', delta: -1 },
+      { kind: 'page', delta: 1 },
+    );
   }
 }
 
@@ -1128,6 +1252,7 @@ function paintShop(area: Area, step: Step, locale: Locale): void {
       const item = (s.potions ?? []).find((pt: any) => pt.index === args.potion_index);
       if (item) detail = { kind: 'potion', item };
     }
+    const y0 = area.row;
     area.segs([
       { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
       { text: String(o.label ?? ''), st: { fg: C.white, bold: true } },
@@ -1142,21 +1267,26 @@ function paintShop(area: Area, step: Step, locale: Locale): void {
     } else if (detail?.kind === 'potion') {
       area.segs([{ text: `    🧪 ${String(detail.item.description ?? '').replace(/\n/g, ' ')}`, st: { fg: C.cyan } }]);
     }
+    if (o.enabled !== false) area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
   area.skip(1);
   const removal = options.find((o) => o.action === 'remove_card');
   if (removal) {
+    const y0 = area.row;
     area.segs([
       { text: 'remove', st: { fg: C.yellow, bold: true } },
-      { text: `  ${String(removal.label ?? '')}`, st: { fg: C.fg } },
+      { text: `  ${String(removal.label ?? '')}`, st: { fg: removal.enabled !== false ? C.fg : C.dim } },
     ]);
+    if (removal.enabled !== false) area.hitRows(y0, area.row, { kind: 'command', cmd: 'remove' });
   }
   const leave = options.find((o) => o.action === 'leave_room' || o.action === 'proceed');
   if (leave) {
+    const y0 = area.row;
     area.segs([
       { text: 'leave', st: { fg: C.yellow, bold: true } },
       { text: `   ${String(leave.label ?? '')}`, st: { fg: C.dim } },
     ]);
+    if (leave.enabled !== false) area.hitRows(y0, area.row, { kind: 'command', cmd: 'leave' });
   }
 }
 
@@ -1169,6 +1299,7 @@ function paintBundle(area: Area, step: Step, locale: Locale): void {
   }
   for (let i = 0; i < bundles.length; i++) {
     const b = bundles[i];
+    const y0 = area.row;
     area.segs([
       { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
       { text: `${ui(locale, 'room.bundle')} ${i + 1}`, st: { fg: C.white, bold: true } },
@@ -1180,6 +1311,8 @@ function paintBundle(area: Area, step: Step, locale: Locale): void {
         { text: String(c.description ?? '').replace(/\n/g, ' '), st: { fg: C.dim } },
       ]);
     }
+    const y1 = area.row;
+    area.hitRows(y0, y1, { kind: 'command', cmd: String(i + 1) });
     area.skip(1);
   }
 }
@@ -1206,7 +1339,7 @@ function paintMain(area: Area, view: EngineView, step: Step): void {
   const locale = view.locale;
   switch (step.decision) {
     case 'combat_play':
-      paintCombat(area, step, locale);
+      paintCombat(area, view, step);
       break;
     case 'map_select':
       paintMap(area, step, locale);
@@ -1280,7 +1413,14 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     overlay.page = page;
     for (const ln of lines.slice(page * pageH, (page + 1) * pageH)) area.line(ln.text, ln.st);
     area.row = h - 1;
-    area.line(ui(locale, 'over.page', { page: page + 1, pages }), { fg: C.dim });
+    drawPagerFooter(
+      area,
+      locale,
+      ui(locale, 'over.page', { page: page + 1, pages }),
+      pages > 1 ? { kind: 'page', delta: -1 } : undefined,
+      pages > 1 ? { kind: 'page', delta: 1 } : undefined,
+      { kind: 'closeOverlay' },
+    );
     return;
   }
 
@@ -1314,7 +1454,14 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
       area.segs(fit);
     }
     area.row = h - 1;
-    area.line(ui(locale, 'over.page', { page: page + 1, pages }), { fg: C.dim });
+    drawPagerFooter(
+      area,
+      locale,
+      ui(locale, 'over.page', { page: page + 1, pages }),
+      pages > 1 ? { kind: 'page', delta: -1 } : undefined,
+      pages > 1 ? { kind: 'page', delta: 1 } : undefined,
+      { kind: 'closeOverlay' },
+    );
     return;
   }
 
@@ -1332,7 +1479,14 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     area.line(ln, { fg: C.fg });
   }
   area.row = h - 1;
-  area.line(ui(locale, 'over.page', { page: page + 1, pages }), { fg: C.dim });
+  drawPagerFooter(
+    area,
+    locale,
+    ui(locale, 'over.page', { page: page + 1, pages }),
+    pages > 1 ? { kind: 'page', delta: -1 } : undefined,
+    pages > 1 ? { kind: 'page', delta: 1 } : undefined,
+    { kind: 'closeOverlay' },
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1354,11 +1508,13 @@ function paintSetup(area: Area, view: EngineView): void {
     ] as const;
     const [id, key] = names[i];
     const selected = view.setup.character.toLowerCase() === id.toLowerCase();
+    const y0 = area.row;
     area.segs([
       { text: ` ${i + 1}. `, st: { fg: selected ? C.gold : C.muted, bold: selected } },
       { text: `${selected ? '▸ ' : '  '}${ui(locale, key)}`, st: { fg: selected ? C.gold : C.fg, bold: selected } },
       { text: `  (${id})`, st: { fg: C.dim } },
     ]);
+    area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
   area.skip(1);
   area.segs([
@@ -1370,7 +1526,9 @@ function paintSetup(area: Area, view: EngineView): void {
     { text: String(view.setup.ascension), st: { fg: C.white, bold: true } },
   ]);
   area.skip(1);
+  const startY = area.row;
   area.line(ui(locale, 'setup.start'), { fg: C.green });
+  area.hitRows(startY, area.row, { kind: 'command', cmd: 'start' });
   area.line(ui(locale, 'setup.hint'), { fg: C.dim });
 }
 
@@ -1466,6 +1624,8 @@ export function renderEngineFrame(view: EngineView, cols: number, rows: number):
       const inner = new Area(s, 2, y + 1, s.cols - 4, h - 2);
       // paintOverlay writes directly; first compute its title by peeking
       s.box(0, y, s.cols, h, '', { fg: C.border }, { fg: C.gold, bold: true });
+      // Clicking anywhere on the overlay closes it; pager buttons painted below sit on top.
+      s.addHit({ x: 0, y, w: s.cols, h, action: { kind: 'closeOverlay' } });
       paintOverlay(s, view, y + 1, h - 2, overlayTitle);
       // Repaint the box border with title (title cells overwrite the top border)
       s.box(0, y, s.cols, h, truncate(overlayTitle.title, Math.max(4, s.cols - 8)), { fg: C.border }, { fg: C.gold, bold: true });
