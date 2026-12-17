@@ -103,23 +103,37 @@ registerPower({
   },
 });
 
+/**
+ * STS2 PoisonPower.Trigger: trigger min(Amount, 1 + accelerant-on-opponents) times,
+ * each dealing the current Amount as unblockable unpowered damage, reducing it by 1.
+ * Exported so the Outbreak card can force a trigger mid-turn.
+ */
+export async function triggerPoison(c: any, p: PowerInst): Promise<void> {
+  const owner = p.owner;
+  const opponents = owner === c.playerCreature ? c.enemies : [c.playerCreature];
+  const accel = opponents
+    .filter((e: Creature) => e.alive)
+    .reduce((s: number, e: Creature) => s + (e.getPower('accelerant')?.amount ?? 0), 0);
+  const triggerCount = Math.min(p.amount, 1 + accel);
+  for (let i = 0; i < triggerCount; i++) {
+    if (!owner.alive) break;
+    await c.damage([owner], p.amount, VP.Unblockable | VP.Unpowered, null, null);
+    if (!owner.alive) break;
+    p.amount -= 1;
+    if (p.amount <= 0) {
+      c.removePower(p);
+      break;
+    }
+  }
+}
+
 registerPower({
   id: 'poison',
   type: 'Debuff',
   stack: 'counter',
   async afterSideTurnStart(c, p: PowerInst, _side: Side, participants: Creature[]) {
     if (!participants.includes(p.owner)) return;
-    const owner = p.owner;
-    // PoisonPower.Trigger: deal `Amount` unblockable unpowered damage, then reduce by 1, repeated while alive.
-    while (owner.alive && p.amount > 0) {
-      await c.damage([owner], p.amount, VP.Unblockable | VP.Unpowered, null, null);
-      if (!owner.alive) break;
-      p.amount -= 1;
-      if (p.amount <= 0) {
-        c.removePower(p);
-        break;
-      }
-    }
+    await triggerPoison(c, p);
   },
 });
 
@@ -1789,7 +1803,7 @@ registerPower({
   async afterCardPlayed(c, p, play) {
     if (play?.player !== c.playerCreature) return;
     if (!p.owner.alive) return;
-    await c.damage([p.owner], p.amount, VP.Unpowered, null, null);
+    await c.damage([p.owner], p.amount, VP.Unblockable | VP.Unpowered, null, null);
   },
   async afterSideTurnEnd(c, p, side, participants) {
     if (side === 'enemy' && participants.includes(p.owner)) c.removePower(p);

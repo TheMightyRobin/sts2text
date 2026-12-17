@@ -58,6 +58,14 @@ registerRelic({
   },
 });
 
+registerRelic({
+  id: 'ring_of_the_snake',
+  // Ring of the Snake: draw 2 extra cards on your first turn.
+  modifyHandDraw(c, _r, count) {
+    return c.playerTurnNumber === 1 ? count + 2 : count;
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Neow (Ancient) relics — one-shot pickup effects + passive hooks
 // ---------------------------------------------------------------------------

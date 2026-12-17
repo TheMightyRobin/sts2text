@@ -64,7 +64,7 @@ export interface AppState {
 
 export const ALL_CHARACTERS: { id: string; locked: boolean }[] = [
   { id: 'ironclad', locked: false },
-  { id: 'silent', locked: true },
+  { id: 'silent', locked: false },
   { id: 'defect', locked: true },
   { id: 'necrobinder', locked: true },
   { id: 'regent', locked: true },

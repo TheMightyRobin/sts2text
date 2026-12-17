@@ -5,3 +5,6 @@ dist/
 shot*.png
 
 .workbuddy/
+
+# Reference checkouts (spire-mentor etc.) — never committed
+.ref/

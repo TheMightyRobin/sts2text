@@ -1,0 +1,2243 @@
+===== Abrasive =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Abrasive : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 3;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await PowerCmd.Apply<DexterityPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+        await PowerCmd.Apply<ThornsPower>(CombatState!, Owner.Creature, IsUpgraded ? 6m : 4m, Owner.Creature, this);
+    }
+}
+
+===== Accelerant =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Accelerant : CardModel
+{
+    private decimal Amount => IsUpgraded ? 2m : 1m;
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) => PowerCmd.Apply<AccelerantPower>(CombatState!, Owner.Creature, Amount, Owner.Creature, this);
+
+}
+
+===== Accuracy =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Accuracy : CardModel
+{
+    private decimal _amount = 4m;
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) => PowerCmd.Apply<AccuracyPower>(CombatState!, Owner.Creature, _amount, Owner.Creature, this);
+    protected override void OnUpgrade() => _amount += 2m;
+}
+
+===== Acrobatics =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Acrobatics : CardModel
+{
+    private int _cards = 3;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CardPileCmd.Draw(CombatState!, _cards, Owner, fromHandDraw: false);
+        await CardCmd.Discard(await CardSelectCmd.FromHandForDiscard(CombatState!, Owner, 1, this));
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== Adrenaline =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Adrenaline: gain energy before drawing, then Exhaust.</summary>
+public sealed class Adrenaline : CardModel
+{
+    private int _energy = 1;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await PlayerCmd.GainEnergy(_energy, Owner);
+        await CardPileCmd.Draw(CombatState!, 2, Owner, fromHandDraw: false);
+    }
+    protected override void OnUpgrade() => _energy++;
+}
+
+===== Afterimage =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Afterimage : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<AfterimagePower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    protected override void OnUpgrade() => AddKeyword(CardKeyword.Innate);
+}
+
+===== Anticipate =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Anticipate : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<AnticipatePower>(CombatState!, Owner.Creature, IsUpgraded ? 4m : 2m, Owner.Creature, this);
+}
+
+===== Assassinate =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Assassinate : CardModel, ICardDamageVariableProvider
+{
+    private decimal Damage => IsUpgraded ? 13m : 10m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = Damage;
+        return true;
+    }
+
+    private decimal Vulnerable => IsUpgraded ? 2m : 1m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Innate, CardKeyword.Exhaust];
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); await DamageCmd.Attack(Damage).FromCard(this, play).Targeting(play.Target).Execute(); await PowerCmd.Apply<VulnerablePower>(CombatState!, play.Target, Vulnerable, Owner.Creature, this); }
+
+}
+
+===== Backflip =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Backflip: block, then draw two.</summary>
+public sealed class Backflip : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal _block = 5m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CreatureCmd.GainBlock(CombatState!, Owner.Creature, _block, ValueProp.Move, this, cardPlay);
+        await CardPileCmd.Draw(CombatState!, 2, Owner, fromHandDraw: false);
+    }
+    protected override void OnUpgrade() => _block += 3m;
+}
+
+===== Backstab =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Backstab metadata and damage.</summary>
+public sealed class Backstab : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 11m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust, CardKeyword.Innate];
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _damage += 4m;
+}
+
+===== BladeOfInk =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Enchantments;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class BladeOfInk : CardModel
+{
+    private int _cards = 2;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        foreach (CardModel shiv in await Shiv.CreateInHand(Owner, _cards, CombatState!))
+        {
+            await CardCmd.Enchant<Inky>(shiv, 1m);
+        }
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== BladeDance =====
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class BladeDance : CardModel
+{
+    private int _cards = 3;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override async Task OnPlay(CardPlay cardPlay) => await Shiv.CreateInHand(Owner, _cards, CombatState!);
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== BladeSymphony =====
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Entities.Creatures;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class BladeSymphony : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AllAllies;
+    public override bool IsMultiplayerOnly => true;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        foreach (Creature teammate in CombatState!.Allies.Where(c =>
+                     c.IsAlive && c.IsPlayer && !ReferenceEquals(c, Owner.Creature)))
+        {
+            await Shiv.CreateInHand(teammate.Player!, 2, CombatState!);
+        }
+    }
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Blur =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Blur : CardModel
+{
+    public override bool GainsBlock => true;
+
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CreatureCmd.GainBlock(CombatState!, Owner.Creature, IsUpgraded ? 8m : 5m, ValueProp.Move, this, cardPlay);
+        await PowerCmd.Apply<BlurPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    }
+}
+
+===== BouncingFlask =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Entities.Creatures;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class BouncingFlask : CardModel
+{
+    private int Repeats => IsUpgraded ? 4 : 3;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.RandomEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay play)
+    {
+        for (int i = 0; i < Repeats; i++)
+        {
+            Creature? enemy = Owner.RunState.Rng.CombatTargets.NextItem(CombatState!.HittableEnemies);
+            if (enemy is not null) await PowerCmd.Apply<PoisonPower>(CombatState, enemy, 3m, Owner.Creature, this);
+        }
+    }
+
+}
+
+===== BubbleBubble =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class BubbleBubble : CardModel
+{
+    protected override bool ShouldGlowGoldInternal => CombatState?.HittableEnemies.Any(e => e.HasPower<PoisonPower>()) ?? false;
+
+    private decimal Poison => IsUpgraded ? 12m : 9m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); if (play.Target.HasPower<PoisonPower>()) await PowerCmd.Apply<PoisonPower>(CombatState!, play.Target, Poison, Owner.Creature, this); }
+
+}
+
+===== BulletTime =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class BulletTime : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 3;
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        foreach (CardModel card in Owner.PlayerCombatState!.Hand.Cards)
+        {
+            if (!card.CostsXEnergy)
+            {
+                card.SetToFreeThisTurn();     // 游戏 BulletTime：SetToFreeThisTurn（本回合内或打出前免费；不覆盖 X 费用）
+            }
+        }
+
+        await PowerCmd.Apply<NoDrawPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    }
+
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Burst =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Burst : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<BurstPower>(CombatState!, Owner.Creature, IsUpgraded ? 2m : 1m, Owner.Creature, this);
+}
+
+===== CalculatedGamble =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class CalculatedGamble : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        CardModel[] cards = Owner.PlayerCombatState!.Hand.Cards.ToArray();
+        await CardCmd.DiscardAndDraw(cards, cards.Length);
+    }
+    protected override void OnUpgrade() => AddKeyword(CardKeyword.Retain);
+}
+
+===== CloakAndDagger =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class CloakAndDagger : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private int _cards = 1;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CreatureCmd.GainBlock(CombatState!, Owner.Creature, 6m, ValueProp.Move, this, cardPlay);
+        await Shiv.CreateInHand(Owner, _cards, CombatState!);
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== CorrosiveWave =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class CorrosiveWave : CardModel
+{
+    private decimal Amount => IsUpgraded ? 3m : 2m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay play) => PowerCmd.Apply<CorrosiveWavePower>(CombatState!, Owner.Creature, Amount, Owner.Creature, this);
+
+}
+
+===== Concoct =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Concoct : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyAlly;
+    public override bool IsMultiplayerOnly => true;
+    protected override int CanonicalEnergyCost => 0;
+
+    protected override Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        return PowerCmd.Apply<ConcoctPower>(CombatState!, cardPlay.Target, IsUpgraded ? 4m : 3m, Owner.Creature, this);
+    }
+}
+
+===== DaggerSpray =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Dagger Spray: two hits against every opponent.</summary>
+public sealed class DaggerSpray : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 4m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay) =>
+        await DamageCmd.Attack(_damage).WithHitCount(2).FromCard(this, cardPlay)
+            .TargetingAllOpponents(CombatState!).Execute();
+    protected override void OnUpgrade() => _damage += 2m;
+}
+
+===== DaggerThrow =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class DaggerThrow : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 9m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+        await CardPileCmd.Draw(CombatState!, 1, Owner, fromHandDraw: false);
+        await CardCmd.Discard(await CardSelectCmd.FromHandForDiscard(CombatState!, Owner, 1, this));
+    }
+    protected override void OnUpgrade() => _damage += 3m;
+}
+
+===== Dash =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Dash: block before attacking.</summary>
+public sealed class Dash : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    public override bool GainsBlock => true;
+
+    private decimal _damage = 10m;
+    private decimal _block = 10m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await CreatureCmd.GainBlock(CombatState!, Owner.Creature, _block, ValueProp.Move, this, cardPlay);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() { _damage += 3m; _block += 3m; }
+}
+
+===== DeadlyPoison =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class DeadlyPoison : CardModel
+{
+    private decimal Poison => IsUpgraded ? 7m : 5m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); return PowerCmd.Apply<PoisonPower>(CombatState!, play.Target, Poison, Owner.Creature, this); }
+
+}
+
+===== DefendSilent =====
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>
+/// Silent starter Defend. The real source contains only numerical/static metadata expressible by
+/// <see cref="GeneratedCardModel"/>: 5 block, upgraded by 3, with the Defend tag.
+/// </summary>
+public sealed class DefendSilent : GeneratedCardModel
+{
+    protected override GeneratedCardSpec Spec { get; } = new(
+        1, 0, CardType.Skill, CardRarity.Basic, TargetType.Self,
+        false, false, false, Array.Empty<CardKeyword>(),
+        0m, 1, 5m, 0, 0, 0,
+        0m, 0m, 0m, 0m, 0m,
+        0m, 3m, 0, 0,
+        0m, 0m, false, null, null);
+
+    protected override IReadOnlyCollection<CardTag> CanonicalTags => new[] { CardTag.Defend };
+}
+
+===== Deflect =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>The authoritative source is pure numeric block/static metadata.</summary>
+public sealed class Deflect : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal _block = 4m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        CreatureCmd.GainBlock(CombatState!, Owner.Creature, _block, ValueProp.Move, this, cardPlay);
+    protected override void OnUpgrade() => _block += 3m;
+}
+
+===== DodgeAndRoll =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Dodge and Roll: current block, then equal next-turn block.</summary>
+public sealed class DodgeAndRoll : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal _block = 4m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        decimal gained = await CreatureCmd.GainBlock(CombatState!, Owner.Creature, _block, ValueProp.Move, this, cardPlay);
+        await PowerCmd.Apply<BlockNextTurnPower>(CombatState!, Owner.Creature, gained, Owner.Creature, this);
+    }
+    protected override void OnUpgrade() => _block += 2m;
+}
+
+===== EchoingSlash =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Commands.Builders;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Entities.Creatures;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Echoing Slash: repeat the all-enemy hit once per kill.</summary>
+public sealed class EchoingSlash : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 10m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await using AttackContext context = await AttackCommand.CreateContextAsync(CombatState!, cardPlay);
+        int attacks = 1;
+        while (attacks-- > 0)
+        {
+            IReadOnlyList<DamageResult> results = await CreatureCmd.Damage(
+                CombatState!, CombatState!.HittableEnemies, _damage, ValueProp.Move,
+                Owner.Creature, this, cardPlay);
+            context.AddHit(results);
+            attacks += results.Count(result => result.WasTargetKilled);
+        }
+    }
+    protected override void OnUpgrade() => _damage += 3m;
+}
+
+===== Envenom =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Envenom : CardModel
+{
+    private decimal Amount => IsUpgraded ? 2m : 1m;
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override Task OnPlay(CardPlay play) => PowerCmd.Apply<EnvenomPower>(CombatState!, Owner.Creature, Amount, Owner.Creature, this);
+
+}
+
+===== EscapePlan =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Escape Plan: block only when the actual drawn card is a Skill.</summary>
+public sealed class EscapePlan : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal _block = 3m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        CardModel? drawn = (await CardPileCmd.Draw(CombatState!, 1, Owner, fromHandDraw: false)).FirstOrDefault();
+        if (drawn?.Type == CardType.Skill)
+        {
+            await CreatureCmd.GainBlock(CombatState!, Owner.Creature, _block, ValueProp.Move, this, cardPlay);
+        }
+    }
+    protected override void OnUpgrade() => _block += 2m;
+}
+
+===== Expertise =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Draw cards, then retain the whole hand through this turn's end.</summary>
+public sealed class Expertise : CardModel
+{
+    private int _cards = 2;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CardPileCmd.Draw(CombatState!, _cards, Owner, fromHandDraw: false);
+        await PowerCmd.Apply<RetainHandPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== Expose =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Expose : CardModel
+{
+    private decimal Vulnerable => IsUpgraded ? 3m : 2m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override async Task OnPlay(CardPlay play)
+    {
+        ArgumentNullException.ThrowIfNull(play.Target);
+        await CreatureCmd.LoseBlock(CombatState!, play.Target, play.Target.Block, Owner.Creature);
+        if (play.Target.GetPower<ArtifactPower>() is { } artifact) await PowerCmd.Remove(artifact);
+        await PowerCmd.Apply<VulnerablePower>(CombatState!, play.Target, Vulnerable, Owner.Creature, this);
+    }
+
+}
+
+===== Fade =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Fade : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyAlly;
+    public override bool IsMultiplayerOnly => true;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Retain];
+
+    protected override Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        return PowerCmd.Apply<FadePower>(CombatState!, cardPlay.Target, IsUpgraded ? 9m : 6m, Owner.Creature, this);
+    }
+}
+
+===== FanOfKnives =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class FanOfKnives : CardModel
+{
+    private int _cards = 4;
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await PowerCmd.Apply<FanOfKnivesPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+        await Shiv.CreateInHand(Owner, _cards, CombatState!);
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== Finisher =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative history query narrowed to the cloned/fingerprinted completed-Attack counter.</summary>
+public sealed class Finisher : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 6m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage)
+            .WithHitCount(Owner.PlayerCombatState!.AttackCardsPlayedThisTurn)
+            .FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _damage += 2m;
+}
+
+===== Flanking =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Flanking : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    public override bool IsMultiplayerOnly => true;
+    protected override int CanonicalEnergyCost => 2;
+
+    protected override Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        return PowerCmd.Apply<FlankingPower>(CombatState!, cardPlay.Target, 2m, Owner.Creature, this);
+    }
+
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Flechettes =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Flechettes: one hit per Skill currently in hand.</summary>
+public sealed class Flechettes : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 5m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        int hits = Owner.PlayerCombatState!.Hand.Cards.Count(card => card.Type == CardType.Skill);
+        await DamageCmd.Attack(_damage).WithHitCount(hits).FromCard(this, cardPlay)
+            .Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _damage += 2m;
+}
+
+===== FlickFlack =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Flick Flack: Sly all-enemy attack.</summary>
+public sealed class FlickFlack : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 7m;
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 1;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override Task OnPlay(CardPlay cardPlay) => DamageCmd.Attack(_damage).FromCard(this, cardPlay)
+        .TargetingAllOpponents(CombatState!).Execute();
+    protected override void OnUpgrade() => _damage += 2m;
+}
+
+===== Sidestep =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Sidestep : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<EnergyNextTurnPower>(CombatState!, Owner.Creature, IsUpgraded ? 2m : 1m, Owner.Creature, this);
+}
+
+===== Footwork =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Footwork : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<DexterityPower>(CombatState!, Owner.Creature, IsUpgraded ? 3m : 2m, Owner.Creature, this);
+}
+
+===== GrandFinale =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Grand Finale.</summary>
+public sealed class GrandFinale : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    private decimal _damage = 60m;
+    // 原版 ShouldGlowGoldInternal => IsPlayable（抽牌堆为空）；模拟器用 ShouldPlay 实现可打出，这里按同一条件。
+    protected override bool ShouldGlowGoldInternal => Owner.PlayerCombatState!.DrawPile.Cards.Count == 0;
+
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 0;
+    public override bool ShouldPlay(CardModel card, bool isAutoPlay) =>
+        !ReferenceEquals(card, this) || Owner.PlayerCombatState!.DrawPile.Cards.Count == 0;
+    protected override Task OnPlay(CardPlay cardPlay) => DamageCmd.Attack(_damage).FromCard(this, cardPlay)
+        .TargetingAllOpponents(CombatState!).Execute();
+    protected override void OnUpgrade() => _damage += 15m;
+}
+
+===== HandTrick =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class HandTrick : CardModel
+{
+    public override bool GainsBlock => true;
+
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CreatureCmd.GainBlock(CombatState!, Owner.Creature, IsUpgraded ? 10m : 7m, ValueProp.Move, this, cardPlay);
+        IReadOnlyList<CardModel> selected = await CardSelectCmd.FromHand(
+            CombatState!, Owner,
+            Owner.PlayerCombatState!.Hand.Cards.Where(card => card.Type == CardType.Skill && !card.HasKeyword(CardKeyword.Sly)),
+            1, 1, this);
+        if (selected.FirstOrDefault() is { } skill)
+        {
+            CardCmd.ApplySingleTurnSly(skill);
+        }
+    }
+}
+
+===== Haze =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Entities.Creatures;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Haze : CardModel
+{
+    private decimal Poison => IsUpgraded ? 6m : 4m;
+    private decimal Weak => IsUpgraded ? 2m : 1m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay play)
+    {
+        // 游戏是两次群体施加：先对全部可攻击敌人施加毒，再重新取一遍可攻击敌人施加虚弱（毒的触发可能已杀死某个敌人）。
+        foreach (Creature enemy in CombatState!.HittableEnemies)
+            await PowerCmd.Apply<PoisonPower>(CombatState, enemy, Poison, Owner.Creature, this);
+        foreach (Creature enemy in CombatState!.HittableEnemies)
+            await PowerCmd.Apply<WeakPower>(CombatState, enemy, Weak, Owner.Creature, this);
+    }
+
+}
+
+===== HiddenDaggers =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class HiddenDaggers : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CardCmd.Discard(await CardSelectCmd.FromHandForDiscard(CombatState!, Owner, 2, this));
+        foreach (CardModel shiv in await Shiv.CreateInHand(Owner, 2, CombatState!))
+        {
+            if (IsUpgraded) CardCmd.Upgrade(shiv);
+        }
+    }
+}
+
+===== InfiniteBlades =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class InfiniteBlades : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) => PowerCmd.Apply<InfiniteBladesPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    protected override void OnUpgrade() => AddKeyword(CardKeyword.Innate);
+}
+
+===== KnifeTrap =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class KnifeTrap : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        CardModel[] shivs = Owner.PlayerCombatState!.ExhaustPile.Cards.Where(card => card.Tags.Contains(CardTag.Shiv)).ToArray();
+        if (IsUpgraded)
+        {
+            foreach (CardModel shiv in shivs) CardCmd.Upgrade(shiv);
+        }
+        await AutoPlayCmd.FromCards(CombatState!, Owner, shivs, cardPlay.Target);
+    }
+}
+
+===== LeadingStrike =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class LeadingStrike : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 3m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override IReadOnlyCollection<CardTag> CanonicalTags => [CardTag.Strike];
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+        await Shiv.CreateInHand(Owner, 2, CombatState!);
+    }
+    protected override void OnUpgrade() => _damage += 3m;
+}
+
+===== LegSweep =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Official source contains only existing block and Weak primitives.</summary>
+public sealed class LegSweep : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal Block => IsUpgraded ? 14m : 11m;
+    private decimal Weak => IsUpgraded ? 3m : 2m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); await CreatureCmd.GainBlock(CombatState!, Owner.Creature, Block, ValueProp.Move, this, play); await PowerCmd.Apply<WeakPower>(CombatState!, play.Target, Weak, Owner.Creature, this); }
+
+}
+
+===== Malaise =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Hooks;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Malaise : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override bool IsXEnergyCost => true;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        int amount = Hook.ModifyXValue(CombatState!, this, cardPlay.Resources.EnergyXValue) + (IsUpgraded ? 1 : 0);
+        await PowerCmd.Apply<StrengthPower>(CombatState!, cardPlay.Target, -amount, Owner.Creature, this);
+        await PowerCmd.Apply<WeakPower>(CombatState!, cardPlay.Target, amount, Owner.Creature, this);
+    }
+}
+
+===== MasterPlanner =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class MasterPlanner : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<MasterPlannerPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== MementoMori =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class MementoMori : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 19m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.RandomEnemy;
+    protected override int CanonicalEnergyCost => 3;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        var hittableEnemies = CombatState!.HittableEnemies;
+        if (hittableEnemies.Count != 0)
+        {
+            var target = hittableEnemies.MinBy(creature => creature.CurrentHp)!;
+            await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(target).Execute();
+        }
+    }
+    protected override void OnUpgrade() => _damage += 4m;
+}
+
+===== Mirage =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Mirage : CardModel
+{
+    public override bool GainsBlock => true;
+
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override Task OnPlay(CardPlay play) => CreatureCmd.GainBlock(CombatState!, Owner.Creature,
+        CombatState!.Enemies.Where(enemy => enemy.IsAlive).Sum(enemy => enemy.Powers.OfType<PoisonPower>().Sum(power => power.Amount)),
+        ValueProp.Move, this, play);
+    protected override void OnUpgrade() => RemoveKeywordInternal(CardKeyword.Exhaust);
+}
+
+===== Murder =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Murder : CardModel, ICardDamageVariableProvider
+{
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        // Native CalculatedDamage.Calculate(null) counts this owner's combat draws.
+        amount = 1m + (CombatState is null ? 0m : Owner.PlayerCombatState!.CardsDrawnThisCombat);
+        return true;
+    }
+
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 3;
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        decimal damage = 1m + Owner.PlayerCombatState!.CardsDrawnThisCombat;
+        await DamageCmd.Attack(damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Neutralize =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Deals 3 damage, then applies 1 Weak; both values increase by 1 when upgraded.</summary>
+public sealed class Neutralize : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 3m;
+    private decimal _weak = 1m;
+
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    public override CardType Type => CardType.Attack;
+
+    public override CardRarity Rarity => CardRarity.Basic;
+
+    public override TargetType TargetType => TargetType.AnyEnemy;
+
+    protected override int CanonicalEnergyCost => 0;
+
+    protected override void OnUpgrade()
+    {
+        _damage += 1m;
+        _weak += 1m;
+    }
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage)
+            .FromCard(this, cardPlay)
+            .Targeting(cardPlay.Target)
+            .Execute();
+        await PowerCmd.Apply<WeakPower>(
+            CombatState!,
+            cardPlay.Target,
+            _weak,
+            Owner.Creature,
+            this);
+    }
+}
+
+===== Nightmare =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Nightmare : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    public override bool CanBeGeneratedInCombat => false;
+    protected override int CanonicalEnergyCost => 3;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        IReadOnlyList<CardModel> selected = await CardSelectCmd.FromHand(
+            CombatState!, Owner, Owner.PlayerCombatState!.Hand.Cards, 1, 1, this);
+        if (selected.FirstOrDefault() is not { } card)
+        {
+            return;
+        }
+
+        NightmarePower? power = await PowerCmd.Apply<NightmarePower>(
+            CombatState!, Owner.Creature, 3m, Owner.Creature, this);
+        power?.SetSelectedCard(card);
+    }
+
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== NoxiousFumes =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class NoxiousFumes : CardModel
+{
+    private decimal Amount => IsUpgraded ? 3m : 2m;
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay play) => PowerCmd.Apply<NoxiousFumesPower>(CombatState!, Owner.Creature, Amount, Owner.Creature, this);
+
+}
+
+===== Outbreak =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Entities.Creatures;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Outbreak : CardModel
+{
+    private decimal Poison => IsUpgraded ? 12m : 9m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 3;
+    protected override async Task OnPlay(CardPlay play)
+    {
+        Creature[] enemies = CombatState!.HittableEnemies.ToArray();
+        foreach (Creature enemy in enemies) await PowerCmd.Apply<PoisonPower>(CombatState, enemy, Poison, Owner.Creature, this);
+        foreach (Creature enemy in enemies)
+            if (enemy.GetPower<PoisonPower>() is { } poison) await poison.Trigger();
+    }
+
+}
+
+===== PhantomBlades =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class PhantomBlades : CardModel
+{
+    private decimal _amount = 8m;
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) => PowerCmd.Apply<PhantomBladesPower>(CombatState!, Owner.Creature, _amount, Owner.Creature, this);
+    protected override void OnUpgrade() => _amount += 3m;
+}
+
+===== PiercingWail =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class PiercingWail : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AllEnemies;
+    protected override int CanonicalEnergyCost => 1;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        decimal amount = IsUpgraded ? 8m : 6m;
+        foreach (var enemy in CombatState!.HittableEnemies.ToArray())
+        {
+            await PowerCmd.Apply<PiercingWailPower>(CombatState, enemy, amount, Owner.Creature, this);
+        }
+    }
+}
+
+===== Pinpoint =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Pinpoint : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 15m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 3;
+    public override Task AfterCardEnteredCombat(CardModel card)
+    {
+        if (ReferenceEquals(card, this) && CloneOf is null)
+            AddEnergyCostThisTurn(-(Owner.PlayerCombatState?.SkillCardsPlayedThisTurn ?? 0));
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterCardPlayed(CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner == Owner && cardPlay.Card.Type == CardType.Skill)
+            AddEnergyCostThisTurn(-1);
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _damage += 4m;
+}
+
+===== PoisonedStab =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class PoisonedStab : CardModel, ICardDamageVariableProvider
+{
+    private decimal Damage => IsUpgraded ? 8m : 6m;
+    private decimal Poison => IsUpgraded ? 4m : 3m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = Damage;
+        return true;
+    }
+
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); await DamageCmd.Attack(Damage).FromCard(this, play).Targeting(play.Target).Execute(); await PowerCmd.Apply<PoisonPower>(CombatState!, play.Target, Poison, Owner.Creature, this); }
+
+}
+
+===== Pounce =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Pounce: damage, then make the next hand/play Skill free.</summary>
+public sealed class Pounce : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 14m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+        await PowerCmd.Apply<FreeSkillPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    }
+    protected override void OnUpgrade() => _damage += 6m;
+}
+
+===== PreciseCut =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Precise Cut: base damage minus two per other card in hand.</summary>
+public sealed class PreciseCut : CardModel, ICardDamageVariableProvider
+{
+    private decimal _baseDamage = 13m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        // CalculatedDamage.Calculate(null) excludes this card when it remains in hand.
+        int otherCardsInHand = CombatState is null ? 0 :
+            Owner.PlayerCombatState!.Hand.Cards.Count - (Pile?.Type == PileType.Hand ? 1 : 0);
+        amount = _baseDamage - 2m * otherCardsInHand;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        decimal damage = _baseDamage - 2m * Owner.PlayerCombatState!.Hand.Cards.Count;
+        await DamageCmd.Attack(damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _baseDamage += 3m;
+}
+
+===== Predator =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Predator: damage, then two extra cards next turn.</summary>
+public sealed class Predator : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 15m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+        await PowerCmd.Apply<DrawCardsNextTurnPower>(CombatState!, Owner.Creature, 2m, Owner.Creature, this);
+    }
+    protected override void OnUpgrade() => _damage += 5m;
+}
+
+===== Prepared =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Prepared : CardModel
+{
+    private int _cards = 1;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 0;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CardPileCmd.Draw(CombatState!, _cards, Owner, fromHandDraw: false);
+        await CardCmd.Discard(await CardSelectCmd.FromHandForDiscard(CombatState!, Owner, _cards, this));
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== Reflex =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Reflex : CardModel
+{
+    private int _cards = 2;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 3;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override async Task OnPlay(CardPlay cardPlay) => await CardPileCmd.Draw(CombatState!, _cards, Owner, fromHandDraw: false);
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== Ricochet =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Ricochet: Sly, repeated random-enemy hits.</summary>
+public sealed class Ricochet : CardModel, ICardDamageVariableProvider
+{
+    private int _repeats = 4;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        // Native DamageVar is per hit; RepeatVar does not multiply it here.
+        amount = 3m;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.RandomEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override Task OnPlay(CardPlay cardPlay) => DamageCmd.Attack(3m).WithHitCount(_repeats)
+        .FromCard(this, cardPlay).TargetingRandomOpponents(CombatState!).Execute();
+    protected override void OnUpgrade() => _repeats++;
+}
+
+===== SerpentForm =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class SerpentForm : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 3;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<SerpentFormPower>(CombatState!, Owner.Creature, IsUpgraded ? 6m : 4m, Owner.Creature, this);
+}
+
+===== ShadowStep =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class ShadowStep : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CardCmd.Discard(Owner.PlayerCombatState!.Hand.Cards.ToArray());
+        await PowerCmd.Apply<ShadowStepPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    }
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Shadowmeld =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Shadowmeld : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<ShadowmeldPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Skewer =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Hooks;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Authoritative Silent Skewer: X-energy hit count uses the play's resolved energy value.</summary>
+public sealed class Skewer : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 8m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        // Native DamageVar is per hit and independent of resolved X energy.
+        amount = _damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override bool IsXEnergyCost => true;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        int hitCount = Hook.ModifyXValue(CombatState!, this, cardPlay.Resources.EnergyXValue);
+        await DamageCmd.Attack(_damage).WithHitCount(hitCount)
+            .FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _damage += 3m;
+}
+
+===== Slice =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>The authoritative source is pure numeric damage/static metadata.</summary>
+public sealed class Slice : CardModel, ICardDamageVariableProvider
+{
+    private decimal _damage = 6m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = _damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        ArgumentNullException.ThrowIfNull(cardPlay.Target);
+        await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+    }
+    protected override void OnUpgrade() => _damage += 3m;
+}
+
+===== Snakebite =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Snakebite : CardModel
+{
+    private decimal Poison => IsUpgraded ? 10m : 7m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 2;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Retain];
+    protected override Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); return PowerCmd.Apply<PoisonPower>(CombatState!, play.Target, Poison, Owner.Creature, this); }
+
+}
+
+===== Sneaky =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Sneaky : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    public override bool IsMultiplayerOnly => true;
+    protected override int CanonicalEnergyCost => 2;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<SneakyPower>(CombatState!, Owner.Creature, IsUpgraded ? 2m : 1m, Owner.Creature, this);
+}
+
+===== Speedster =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Speedster : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<SpeedsterPower>(CombatState!, Owner.Creature, 3m, Owner.Creature, this);
+    protected override void OnUpgrade() => AddKeyword(CardKeyword.Innate);
+}
+
+===== StormOfSteel =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class StormOfSteel : CardModel
+{
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        CardModel[] cards = Owner.PlayerCombatState!.Hand.Cards.ToArray();
+        await CardCmd.Discard(cards);
+        foreach (CardModel shiv in await Shiv.CreateInHand(Owner, cards.Length, CombatState!))
+        {
+            if (IsUpgraded) CardCmd.Upgrade(shiv);
+        }
+    }
+}
+
+===== Strangle =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Strangle : CardModel, ICardDamageVariableProvider
+{
+    private decimal Damage => IsUpgraded ? 10m : 8m;
+    private decimal StrangleAmount => IsUpgraded ? 3m : 2m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = Damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); await DamageCmd.Attack(Damage).FromCard(this, play).Targeting(play.Target).Execute(); await PowerCmd.Apply<StranglePower>(CombatState!, play.Target, StrangleAmount, Owner.Creature, this); }
+
+}
+
+===== StrikeSilent =====
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>
+/// Silent starter Strike. The real source contains only numerical/static metadata expressible by
+/// <see cref="GeneratedCardModel"/>: 6 damage, upgraded by 3, with the Strike tag.
+/// </summary>
+public sealed class StrikeSilent : GeneratedCardModel
+{
+    protected override GeneratedCardSpec Spec { get; } = new(
+        1, 0, CardType.Attack, CardRarity.Basic, TargetType.AnyEnemy,
+        false, false, false, Array.Empty<CardKeyword>(),
+        6m, 1, 0m, 0, 0, 0,
+        0m, 0m, 0m, 0m, 0m,
+        3m, 0m, 0, 0,
+        0m, 0m, false, null, null);
+
+    protected override IReadOnlyCollection<CardTag> CanonicalTags => new[] { CardTag.Strike };
+}
+
+===== SuckerPunch =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Official source contains only existing damage and Weak primitives.</summary>
+public sealed class SuckerPunch : CardModel, ICardDamageVariableProvider
+{
+    private decimal Damage => IsUpgraded ? 10m : 8m;
+    private decimal Weak => IsUpgraded ? 2m : 1m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = Damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 1;
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); await DamageCmd.Attack(Damage).FromCard(this, play).Targeting(play.Target).Execute(); await PowerCmd.Apply<WeakPower>(CombatState!, play.Target, Weak, Owner.Creature, this); }
+
+}
+
+===== Suppress =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Official source contains only existing damage, Weak, and static keyword metadata.</summary>
+public sealed class Suppress : CardModel, ICardDamageVariableProvider
+{
+    private decimal Damage => IsUpgraded ? 17m : 11m;
+    private decimal Weak => IsUpgraded ? 5m : 3m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = Damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Ancient;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    protected override int CanonicalEnergyCost => 0;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Innate];
+    protected override async Task OnPlay(CardPlay play) { ArgumentNullException.ThrowIfNull(play.Target); await DamageCmd.Attack(Damage).FromCard(this, play).Targeting(play.Target).Execute(); await PowerCmd.Apply<WeakPower>(CombatState!, play.Target, Weak, Owner.Creature, this); }
+
+}
+
+===== Survivor =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>Gains 8 block, then selects and discards one card from hand; upgrade increases block by 3.</summary>
+public sealed class Survivor : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal _block = 8m;
+
+    public override CardType Type => CardType.Skill;
+
+    public override CardRarity Rarity => CardRarity.Basic;
+
+    public override TargetType TargetType => TargetType.Self;
+
+    protected override int CanonicalEnergyCost => 1;
+
+    protected override void OnUpgrade() => _block += 3m;
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await CreatureCmd.GainBlock(
+            CombatState!,
+            Owner.Creature,
+            _block,
+            ValueProp.Move,
+            this,
+            cardPlay);
+        IReadOnlyList<CardModel> selected = await CardSelectCmd.FromHandForDiscard(
+            CombatState!,
+            Owner,
+            count: 1,
+            source: this);
+        if (selected.Count > 0)
+        {
+            await CardCmd.Discard(selected);
+        }
+    }
+}
+
+===== Tactician =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Tactician : CardModel
+{
+    private int _energy = 1;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 3;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override Task OnPlay(CardPlay cardPlay) => PlayerCmd.GainEnergy(_energy, Owner);
+    protected override void OnUpgrade() => _energy++;
+}
+
+===== TheHunt =====
+using Sts2Sim.Core.Combat;
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Commands.Builders;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Entities.Creatures;
+using Sts2Sim.Core.Models.Blitz;
+using Sts2Sim.Core.Models.Powers;
+using Sts2Sim.Core.Rewards;
+using Sts2Sim.Core.Rooms;
+using Sts2Sim.Core.Runs;
+using Sts2Sim.Core.Combat.StateDescription;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class TheHunt : CardModel, ICardDamageVariableProvider
+{
+    private int _pendingCardRewards;
+
+    internal int PendingCardRewardsForCombatSearch => _pendingCardRewards;
+    private decimal Damage => IsUpgraded ? 15m : 10m;
+    public bool TryGetThrashDamageVariable(out decimal amount)
+    {
+        amount = Damage;
+        return true;
+    }
+    public override CardType Type => CardType.Attack;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.AnyEnemy;
+    public override bool CanBeGeneratedInCombat => false;
+    protected override int CanonicalEnergyCost => 1;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override async Task OnPlay(CardPlay play)
+    {
+        ArgumentNullException.ThrowIfNull(play.Target);
+        bool shouldTriggerFatal = play.Target.Powers.All(power => power.ShouldOwnerDeathTriggerFatal());
+        AttackCommand attack = await DamageCmd.Attack(Damage).FromCard(this, play).Targeting(play.Target).Execute();
+        if (shouldTriggerFatal && attack.Results.SelectMany(results => results).Any(result => result.WasTargetKilled))
+        {
+            // Keep the earned-resource counter local for projection cloning/fingerprinting.
+            _pendingCardRewards++;
+            if (CombatState is not CombatState { IsProjection: true } &&
+                Owner.RunState.CurrentRoom is CombatRoom room)
+            {
+                if (Owner.RunState.GameMode == GameMode.Blitz)
+                {
+                    room.QueueExtraReward(Owner, new CardReward(Owner, BlitzRunModel.GetCardRewardOptions(Owner, room.RoomType), 3));
+                }
+                else
+                {
+                    CardRarityOddsType oddsType = room.RoomType switch
+                    {
+                        RoomType.Elite => CardRarityOddsType.EliteEncounter,
+                        RoomType.Boss => CardRarityOddsType.BossEncounter,
+                        _ => CardRarityOddsType.RegularEncounter,
+                    };
+                    room.QueueExtraReward(Owner, new CardReward(Owner, oddsType, isFromCombat: false));
+                }
+            }
+            await PowerCmd.Apply<TheHuntPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+        }
+    }
+
+    internal override void AppendCombatStateDescription(
+        ref CombatStateDescriptionBuilder builder,
+        CombatStateDescriptionContext context)
+    {
+        builder.Append(_pendingCardRewards);
+    }
+
+}
+
+===== ToolsOfTheTrade =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class ToolsOfTheTrade : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 1;
+    protected override Task OnPlay(CardPlay cardPlay) => PowerCmd.Apply<ToolsOfTheTradePower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Tracking =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class Tracking : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override Task OnPlay(CardPlay play) => PowerCmd.Apply<TrackingPower>(CombatState!, Owner.Creature, 50m, Owner.Creature, this);
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== Untouchable =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.ValueProps;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+/// <summary>The authoritative source is pure numeric block/static Sly metadata.</summary>
+public sealed class Untouchable : CardModel
+{
+    public override bool GainsBlock => true;
+
+    private decimal _block = 6m;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Common;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override IReadOnlyCollection<CardKeyword> CanonicalKeywords => [CardKeyword.Sly];
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        CreatureCmd.GainBlock(CombatState!, Owner.Creature, _block, ValueProp.Move, this, cardPlay);
+    protected override void OnUpgrade() => _block += 3m;
+}
+
+===== UpMySleeve =====
+using Sts2Sim.Core.Entities.Cards;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class UpMySleeve : CardModel
+{
+    private int _cards = 3;
+    public override CardType Type => CardType.Skill;
+    public override CardRarity Rarity => CardRarity.Uncommon;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await Shiv.CreateInHand(Owner, _cards, CombatState!);
+        AddEnergyCostThisCombat(-1);
+    }
+    protected override void OnUpgrade() => _cards++;
+}
+
+===== WellLaidPlans =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class WellLaidPlans : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Rare;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 2;
+    protected override Task OnPlay(CardPlay cardPlay) =>
+        PowerCmd.Apply<WellLaidPlansPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    protected override void OnUpgrade() => ReduceEnergyCost(1);
+}
+
+===== WraithForm =====
+using Sts2Sim.Core.Commands;
+using Sts2Sim.Core.Entities.Cards;
+using Sts2Sim.Core.Models.Powers;
+
+namespace Sts2Sim.Core.Models.Cards;
+
+public sealed class WraithForm : CardModel
+{
+    public override CardType Type => CardType.Power;
+    public override CardRarity Rarity => CardRarity.Ancient;
+    public override TargetType TargetType => TargetType.Self;
+    protected override int CanonicalEnergyCost => 3;
+
+    protected override async Task OnPlay(CardPlay cardPlay)
+    {
+        await PowerCmd.Apply<IntangiblePower>(CombatState!, Owner.Creature, IsUpgraded ? 3m : 2m, Owner.Creature, this);
+        await PowerCmd.Apply<WraithFormPower>(CombatState!, Owner.Creature, 1m, Owner.Creature, this);
+    }
+}
+

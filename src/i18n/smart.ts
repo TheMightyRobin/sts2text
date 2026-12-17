@@ -22,6 +22,7 @@ export function stripMarkup(s: string): string {
 
 const FORMATTERS = new Set([
   'diff',
+  'inverseDiff',
   'abs',
   'percentMore',
   'percentLess',
@@ -93,12 +94,19 @@ function evalPlaceholder(inner: string, ctx: FormatCtx, self: unknown, opts: For
   }
   const colon = inner.indexOf(':');
   const varName = (colon < 0 ? inner : inner.slice(0, colon)).trim();
-  // SmartFormat object members like `{StarterRelic.StringValue}` resolve against the bare
-  // variable name (the caller supplies the string directly).
-  const lookupName = varName.endsWith('.StringValue') ? varName.slice(0, -'.StringValue'.length) : varName;
-  if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(varName)) throw new Unresolved(`bad variable "${varName}"`);
-  if (!(lookupName in ctx)) throw new Unresolved(`unknown variable "${varName}"`);
-  let val: unknown = ctx[lookupName];
+  let val: unknown;
+  if (varName === '') {
+    // `{:formatter}` inside a plural/cond/show body refers to the value being tested.
+    if (self === undefined) throw new Unresolved('empty placeholder variable');
+    val = self;
+  } else {
+    // SmartFormat object members like `{StarterRelic.StringValue}` resolve against the bare
+    // variable name (the caller supplies the string directly).
+    const lookupName = varName.endsWith('.StringValue') ? varName.slice(0, -'.StringValue'.length) : varName;
+    if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(varName)) throw new Unresolved(`bad variable "${varName}"`);
+    if (!(lookupName in ctx)) throw new Unresolved(`unknown variable "${varName}"`);
+    val = ctx[lookupName];
+  }
   let rest = colon < 0 ? '' : inner.slice(colon);
   // `{Var:truthy|falsy}` (no formatter name) is a shorthand conditional, e.g.
   // `{InCombat://n(Deals {CalculatedDamage:diff()} damage)|}`.
@@ -171,6 +179,7 @@ function evalShow(body: string, val: unknown, ctx: FormatCtx, opts: FormatOption
 function applySimple(name: string, arg: string | undefined, val: unknown): unknown {
   switch (name) {
     case 'diff':
+    case 'inverseDiff':
       return val;
     case 'energyPrefix':
       return val;

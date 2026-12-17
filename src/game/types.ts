@@ -23,8 +23,8 @@ export function isPoweredBlock(props: number): boolean {
 export type CardType = 'Attack' | 'Skill' | 'Power' | 'Status' | 'Curse' | 'Quest';
 export type CardRarity = 'Basic' | 'Common' | 'Uncommon' | 'Rare' | 'Ancient' | 'Event' | 'Quest' | 'Status' | 'Curse' | 'Special';
 export type TargetType = 'AnyEnemy' | 'AllEnemies' | 'Self' | 'RandomEnemy' | 'AnyAlly';
-export type CardKeyword = 'Exhaust' | 'Ethereal' | 'Eternal' | 'Innate' | 'Retain' | 'Unplayable';
-export type CardTag = 'Strike' | 'Defend';
+export type CardKeyword = 'Exhaust' | 'Ethereal' | 'Eternal' | 'Innate' | 'Retain' | 'Unplayable' | 'Sly';
+export type CardTag = 'Strike' | 'Defend' | 'Shiv';
 export type PileType = 'draw' | 'hand' | 'discard' | 'exhaust' | 'play' | 'none';
 
 export type PowerType = 'Buff' | 'Debuff';
@@ -79,6 +79,8 @@ export interface CardDef {
   play?: (ctx: PlayCtx) => Promise<void> | void;
   /** Hook fired when this card is exhausted (Drum of Battle etc.). */
   onExhaust?: (c: any, card: CardInst) => Promise<void> | void;
+  /** Hook fired when this card is discarded from the hand (Reflex, Tactician). */
+  onDiscard?: (c: any, card: CardInst) => Promise<void> | void;
   /** End-of-turn auto-post-play hook (Howl from Beyond etc.). */
   onAutoPostPlay?: (c: any, card: CardInst) => Promise<void> | void;
   /** Fires while this card sits in hand at player turn end (Infection). */
@@ -119,6 +121,7 @@ export interface PowerDef {
   beforeCardPlayed?: (c: any, p: any, play: any) => Promise<void> | void;
   afterCardPlayed?: (c: any, p: any, play: any) => Promise<void> | void;
   afterCardExhausted?: (c: any, p: any, card: any, causedByEthereal: boolean) => Promise<void> | void;
+  afterCardDiscarded?: (c: any, p: any, card: any) => Promise<void> | void;
   afterCardDrawn?: (c: any, p: any, card: any, fromHandDraw: boolean) => Promise<void> | void;
   afterDamageReceived?: (c: any, p: any, target: any, result: any, props: number, dealer: any, card: any) => Promise<void> | void;
   afterDamageGiven?: (c: any, p: any, dealer: any, result: any, props: number, target: any, card: any) => Promise<void> | void;
@@ -150,6 +153,10 @@ export interface PowerDef {
   modifyMaxEnergy?: (c: any, p: any) => number;
   /** Extra times a card is played (One-Two Punch). */
   modifyCardPlayCount?: (c: any, p: any, card: any) => number;
+  /** Fired after play-count modifiers were consulted for a card (Burst ticks down). */
+  afterModifyingCardPlayCount?: (c: any, p: any, card: any) => Promise<void> | void;
+  /** Return false to keep the hand from being discarded at end of turn (Well Laid Plans, RetainHand). */
+  shouldFlush?: (c: any, p: any) => boolean;
   /** Fired after any power is applied (Vicious). */
   afterPowerApplied?: (c: any, p: any, target: any, powerId: string, amount: number, applier: any) => Promise<void> | void;
   /** Caps unblocked HP loss per hit (SlipperyPower). */

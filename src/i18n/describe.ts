@@ -139,7 +139,7 @@ export function cardFormatCtx(
   set('VulnerablePower', v.vulnerable);
   set('WeakPower', v.weak);
   set('IntangiblePower', v.intangible);
-  set('Repeat', v.repeat);
+  set('Repeat', v.repeats ?? v.repeat);
   set('Cards', v.cards);
   set('HpLoss', v.hpLoss);
   set('Energy', v.energy);
@@ -158,6 +158,9 @@ export function cardFormatCtx(
   // Event cards / curses
   set('Frail', v.frail ?? 1);
   set('ThornsPower', v.thorns);
+  set('PoisonPower', v.poison);
+  set('Shivs', v.shivs);
+  set('DexterityPower', v.dexterity);
   if (card.defId === 'dual_wield') ctx.Cards = upgradedOf(card) ? (v.copies ?? 2) : 1;
   if (card.defId === 'stack') ctx.CalculationBase = v.bonus ?? 0;
   if (card.defId === 'debt') ctx.Gold = v.gold ?? 10;
@@ -235,6 +238,110 @@ export function cardFormatCtx(
       break;
     case 'guilty':
       ctx.Combats = Math.max(0, 5 - (((card as any).runtime?.combats as number | undefined) ?? 0));
+      break;
+
+    // --- Silent ---
+    case 'anticipate':
+      ctx.DexterityPower = v.amount;
+      break;
+    case 'blade_dance':
+    case 'cloak_and_dagger':
+    case 'up_my_sleeve':
+    case 'blade_of_ink':
+      ctx.Cards = v.shivs;
+      break;
+    case 'hidden_daggers':
+      ctx.Cards = 2;
+      ctx.Shivs = v.shivs;
+      break;
+    case 'piercing_wail':
+      ctx.StrengthLoss = v.amount;
+      break;
+    case 'accelerant':
+      ctx.Accelerant = v.amount;
+      break;
+    case 'accuracy':
+      ctx.AccuracyPower = v.amount;
+      break;
+    case 'bouncing_flask':
+      ctx.PoisonPower = 3;
+      ctx.Repeat = v.repeats;
+      break;
+    case 'expose':
+      ctx.Power = v.vulnerable;
+      break;
+    case 'sidestep':
+      ctx.Energy = v.amount;
+      break;
+    case 'footwork':
+      ctx.DexterityPower = v.amount;
+      break;
+    case 'memento_mori': {
+      const base = (v.damage ?? 0) + (v.extraDamage ?? 0) * (combat ? combat.cardsDiscardedThisTurn : 0);
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+      ctx.ExtraDamage = v.extraDamage;
+      break;
+    }
+    case 'noxious_fumes':
+      ctx.PoisonPerTurn = v.amount;
+      break;
+    case 'phantom_blades':
+      ctx.PhantomBladesPower = v.amount;
+      break;
+    case 'precise_cut': {
+      const base = (v.damage ?? 0) - (v.extraDamage ?? 0) * (combat ? combat.hand.length : 0);
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+      ctx.ExtraDamage = v.extraDamage;
+      break;
+    }
+    case 'strangle':
+      ctx.StranglePower = v.amount;
+      break;
+    case 'abrasive':
+      ctx.DexterityPower = 1;
+      break;
+    case 'afterimage':
+      ctx.AfterimagePower = 1;
+      break;
+    case 'burst':
+      ctx.Skills = v.amount;
+      break;
+    case 'corrosive_wave':
+      ctx.CorrosiveWave = v.amount;
+      break;
+    case 'envenom':
+      ctx.EnvenomPower = v.amount;
+      break;
+    case 'murder': {
+      const base = (v.damage ?? 0) + (v.extraDamage ?? 0) * (combat ? combat.cardsDrawnThisCombat : 0);
+      ctx.CalculatedDamage = combat ? markIfChanged(previewAttackDamage(combat, card, base), base) : base;
+      ctx.ExtraDamage = v.extraDamage;
+      break;
+    }
+    case 'serpent_form':
+      ctx.SerpentFormPower = v.amount;
+      break;
+    case 'speedster':
+      ctx.SpeedsterPower = v.speedster ?? 3;
+      break;
+    case 'wraith_form':
+      ctx.IntangiblePower = v.amount;
+      ctx.WraithFormPower = 1;
+      break;
+    case 'shiv':
+      ctx.TargetType = 'AnyEnemy';
+      break;
+    case 'blade_symphony':
+      ctx.Cards = 2;
+      break;
+    case 'concoct':
+      ctx.ConcoctPower = v.amount;
+      break;
+    case 'fade':
+      ctx.DexterityPower = v.amount;
+      break;
+    case 'sneaky':
+      ctx.SneakyPower = v.amount;
       break;
     default:
       break;

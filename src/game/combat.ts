@@ -534,10 +534,13 @@ export class Combat {
   /** Cards played manually this turn (auto-plays excluded; Pael's Eye / Brilliant Scarf). */
   manualCardsPlayedThisTurn = 0;
   attacksPlayedThisTurn = 0;
+  skillsPlayedThisTurn = 0;
   cardsDiscardedThisTurn = 0;
   cardsExhaustedThisTurn = 0;
   /** Cards exhausted during the whole combat (Midnight, Ashen Strike, Pact's End). */
   cardsExhaustedThisCombat = 0;
+  /** Cards drawn over the whole combat (Murder, Silent). */
+  cardsDrawnThisCombat = 0;
   /** HP loss events (unblocked damage) used by Spite / Tear Asunder. */
   hpLossLog: { turn: number; target: Creature; amount: number }[] = [];
   /** Powered block gains from cards this turn (Unmovable). */
@@ -737,6 +740,7 @@ export class Combat {
     this.cardsPlayedThisTurn = 0;
     this.manualCardsPlayedThisTurn = 0;
     this.attacksPlayedThisTurn = 0;
+    this.skillsPlayedThisTurn = 0;
     this.cardsDiscardedThisTurn = 0;
     this.cardsExhaustedThisTurn = 0;
     this.cardBlockGainsThisTurn = 0;
@@ -909,15 +913,12 @@ export class Combat {
     }
     if (this.checkWin()) return;
     const flushAllowed = !this.listeners().some(
-      (l) => l.kind === 'relic' && l.def.shouldFlush && !l.def.shouldFlush(this, l.inst),
+      (l) => (l.kind === 'power' || l.kind === 'relic') && l.def.shouldFlush && !l.def.shouldFlush(this, l.inst),
     );
     const toDiscard = flushAllowed ? this.hand.filter((c) => !cardHasKeyword(c, 'Retain') && !c.retainThisTurn) : [];
     for (const card of toDiscard) {
-      this.hand.splice(this.hand.indexOf(card), 1);
-      card.pile = 'discard';
-      this.discardPile.push(card);
+      await this.discardCard(card);
     }
-    this.cardsDiscardedThisTurn += toDiscard.length;
     await this.callHook('afterSideTurnEnd', 'player', [this.playerCreature]);
     if (this.checkWin()) return;
 
@@ -1128,7 +1129,8 @@ export class Combat {
       if (l.kind === 'relic' && l.def.modifyCardPlayCount) extraPlays += l.def.modifyCardPlayCount(this, l.inst, card);
     }
     for (const l of this.listeners()) {
-      if (l.kind === 'relic' && l.def.afterModifyingCardPlayCount) l.def.afterModifyingCardPlayCount(this, l.inst, card);
+      if (l.kind === 'power' && l.def.afterModifyingCardPlayCount) await l.def.afterModifyingCardPlayCount(this, l.inst, card);
+      if (l.kind === 'relic' && l.def.afterModifyingCardPlayCount) await l.def.afterModifyingCardPlayCount(this, l.inst, card);
     }
     // Glam enchantment (Silken Tress): played one extra time, then disabled.
     if (card.enchant === 'glam' && !card.enchantDisabled) extraPlays += 1;
@@ -1157,6 +1159,7 @@ export class Combat {
     if (this.playerCreature.hp > 0) {
       this.cardsPlayedThisTurn++;
       if (def.type === 'Attack') this.attacksPlayedThisTurn++;
+      if (def.type === 'Skill') this.skillsPlayedThisTurn++;
       await this.callHook('afterCardPlayed', play);
     }
     if (card.enchant === 'glam') card.enchantDisabled = true;
@@ -1337,6 +1340,7 @@ export class Combat {
     if (this.playerCreature.hp > 0 && this.isInProgress) {
       this.cardsPlayedThisTurn++;
       if (def.type === 'Attack') this.attacksPlayedThisTurn++;
+      if (def.type === 'Skill') this.skillsPlayedThisTurn++;
       await this.callHook('afterCardPlayed', play);
     }
     if (card.pile === 'play') {
@@ -1716,6 +1720,7 @@ export class Combat {
       this.hand.push(card);
       card.pile = 'hand';
       drawn.push(card);
+      this.cardsDrawnThisCombat++;
       this.addLog('log.draw', { card: cardDisplayName(card) });
       // Slither enchantment: on draw, override this card's cost for the rest of the combat.
       if (card.enchant === 'slither') {
@@ -1766,6 +1771,12 @@ export class Combat {
     card.pile = 'discard';
     this.discardPile.push(card);
     this.cardsDiscardedThisTurn++;
+    for (const l of this.listeners()) {
+      if (l.kind === 'power' && l.def.afterCardDiscarded) await l.def.afterCardDiscarded(this, l.inst, card);
+      if (l.kind === 'relic' && l.def.afterCardDiscarded) await l.def.afterCardDiscarded(this, l.inst, card);
+    }
+    const def = getCardDef(card.defId);
+    if (def.onDiscard) await def.onDiscard(this, card);
   }
 
   /** Generate a fresh card into a pile (CardPileCmd.Generate). */

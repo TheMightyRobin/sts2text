@@ -1,6 +1,8 @@
 /** Importing this module registers all content definitions. */
 import './powers';
+import './powers_silent';
 import './cards';
+import './cards_silent';
 import './cards_events';
 import './monsters';
 import './relics';
