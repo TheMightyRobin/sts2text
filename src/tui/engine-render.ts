@@ -227,19 +227,22 @@ function drawTopBar(s: Screen, view: EngineView): void {
   if (typeof st.energy === 'number' && typeof st.max_energy === 'number') {
     x = s.put(x, y, `  ⚡ ${st.energy}/${st.max_energy}`, { fg: C.yellow, bg, bold: true });
   }
+  if (typeof st.stars === 'number' && (st.stars > 0 || String(p.name ?? '') === 'Regent')) {
+    x = s.put(x, y, `  ★ ${st.stars}`, { fg: C.gold, bg, bold: true });
+  }
   if (p.display_name) {
     x = s.put(x, y, '  │  ', { fg: C.muted, bg });
     s.put(x, y, truncate(String(p.display_name), Math.max(0, s.cols - x - 1)), { fg: C.fg, bg }, s.cols - 1);
   }
 }
 
-function drawRoomBar(s: Screen, view: EngineView, title: string): void {
+function drawRoomBar(s: Screen, view: EngineView, title: string, rightEdge: number = s.cols - 1): void {
   if (!view.step) return;
   const y = 1;
   let x = s.put(1, y, '◆ ', { fg: C.gold, bold: true });
-  s.put(x, y, truncate(title, Math.max(10, s.cols - 4)), { fg: C.white, bold: true });
+  s.put(x, y, truncate(title, Math.max(10, rightEdge - 4)), { fg: C.white, bold: true });
   const right = floorLabel(view.step, view.locale);
-  s.putRight(s.cols - 1, y, right, { fg: C.dim }, 20);
+  s.putRight(rightEdge, y, right, { fg: C.dim }, 20);
 }
 
 // ---------------------------------------------------------------------------
@@ -307,15 +310,18 @@ function enemyLine(area: Area, e: any, pos: number, locale: Locale): void {
 // Screens
 // ---------------------------------------------------------------------------
 
-function paintCombat(area: Area, step: Step, locale: Locale): void {
-  const s: EngineState = step.state ?? {};
+/**
+ * Battle header shared by `combat_play` and in-combat `card_select`: enemies,
+ * player status (HP / block / energy / stars / powers), relics, Defect orbs,
+ * Necrobinder's Osty and the draw/discard/exhaust piles + potions.
+ */
+function paintBattleSide(area: Area, s: EngineState, locale: Locale, opts: { showPiles: boolean }): void {
   const enemies: any[] = s.enemies ?? [];
   for (let i = 0; i < enemies.length; i++) enemyLine(area, enemies[i], i, locale);
 
   // divider between board and player
   area.line('─'.repeat(area.w), { fg: C.border });
 
-  // player line
   const p = s.player ?? {};
   const hp = Number(p.hp ?? 0);
   const maxHp = Number(p.max_hp ?? 1);
@@ -324,21 +330,86 @@ function paintCombat(area: Area, step: Step, locale: Locale): void {
     { text: `♥ ${hp}/${maxHp}`, st: { fg: hpColor(hp, maxHp), bold: true } },
   ];
   if (p.block) playerSegs.push({ text: `  ⛨ ${p.block}`, st: { fg: C.cyan, bold: true } });
-  if (typeof s.energy === 'number') playerSegs.push({ text: `  ⚡ ${s.energy}/${s.max_energy ?? s.energy}`, st: { fg: C.yellow, bold: true } });
+  if (typeof s.energy === 'number') {
+    playerSegs.push({ text: `  ⚡ ${s.energy}/${s.max_energy ?? s.energy}`, st: { fg: C.yellow, bold: true } });
+  }
+  if (typeof s.stars === 'number' && (s.stars > 0 || String(p.name ?? '') === 'Regent')) {
+    playerSegs.push({ text: `  ★ ${s.stars}`, st: { fg: C.gold, bold: true } });
+  }
   const ppowers = powerListText(s.player_powers as PowerLike[] | undefined, locale);
   if (ppowers) playerSegs.push({ text: `  ${ppowers}`, st: { fg: C.purple } });
   area.segs(playerSegs);
 
-  const piles = ui(locale, 'combat.piles', {
-    draw: s.draw_pile_count ?? 0,
-    discard: s.discard_pile_count ?? 0,
-    exhaust: s.exhaust_pile_count ?? 0,
-  });
-  const potions = (p.potions ?? []).filter(Boolean);
-  const potionText = potions.length
-    ? `  ·  🧪 ${potions.map((pt: any, i: number) => `${i + 1}.${pt.name}`).join(' ')}`
-    : '';
-  area.segs([{ text: piles, st: { fg: C.dim } }, { text: potionText, st: { fg: C.cyan } }]);
+  // Relics currently held (name + optional counter).
+  const relics: any[] = (p.relics ?? []).filter(Boolean);
+  if (relics.length > 0) {
+    const names = relics
+      .map((r: any) => {
+        const nm = String(r.name ?? r.id ?? '?');
+        return typeof r.counter === 'number' && Number.isFinite(r.counter) ? `${nm} ${r.counter}` : nm;
+      })
+      .join(' · ');
+    area.wrap(`✦ ${ui(locale, 'combat.relics')}：${names}`, { fg: C.purple });
+  }
+
+  // Defect's orb belt: filled slots first (by index), empty slots after.
+  const orbSlots = Number(s.orb_slots ?? 0);
+  const orbs: any[] = Array.isArray(s.orbs) ? s.orbs : [];
+  if (orbSlots > 0 || orbs.length > 0) {
+    const total = Math.max(orbSlots, orbs.length);
+    const segs: Seg[] = [
+      { text: `◐ ${ui(locale, 'combat.orbs', { n: orbs.length, slots: total })}：`, st: { fg: C.cyan, bold: true } },
+    ];
+    for (let i = 0; i < total; i++) {
+      const orb = orbs.find((o: any) => o.index === i) ?? orbs[i];
+      if (i > 0) segs.push({ text: ' · ', st: { fg: C.dim } });
+      if (orb) {
+        const hasStats = typeof orb.passive === 'number' || typeof orb.evoke === 'number';
+        const stats = hasStats
+          ? `(${ui(locale, 'combat.orbStats', { p: orb.passive ?? '?', e: orb.evoke ?? '?' })})`
+          : '';
+        segs.push({ text: `${String(orb.name ?? '?')}${stats}`, st: { fg: C.blue, bold: true } });
+      } else {
+        segs.push({ text: ui(locale, 'combat.orbEmpty'), st: { fg: C.muted } });
+      }
+    }
+    area.segs(segs);
+  }
+
+  // Necrobinder's pet (Osty).
+  const osty: any = s.osty;
+  if (osty && typeof osty === 'object') {
+    if (osty.alive) {
+      const segs: Seg[] = [{ text: `🦴 ${ui(locale, 'combat.osty')} `, st: { fg: C.green, bold: true } }];
+      segs.push({
+        text: `♥ ${osty.hp ?? 0}/${osty.max_hp ?? 0}`,
+        st: { fg: hpColor(Number(osty.hp ?? 0), Number(osty.max_hp ?? 1)), bold: true },
+      });
+      if (osty.block) segs.push({ text: `  ⛨ ${osty.block}`, st: { fg: C.cyan, bold: true } });
+      area.segs(segs);
+    } else {
+      area.line(`🦴 ${ui(locale, 'combat.ostyDown')}`, { fg: C.dim });
+    }
+  }
+
+  if (opts.showPiles) {
+    const piles = ui(locale, 'combat.piles', {
+      draw: s.draw_pile_count ?? 0,
+      discard: s.discard_pile_count ?? 0,
+      exhaust: s.exhaust_pile_count ?? 0,
+    });
+    const potions = (p.potions ?? []).filter(Boolean);
+    const potionText = potions.length
+      ? `  ·  🧪 ${potions.map((pt: any, i: number) => `${i + 1}.${pt.name}`).join(' ')}`
+      : '';
+    area.segs([{ text: piles, st: { fg: C.dim } }, { text: potionText, st: { fg: C.cyan } }]);
+  }
+}
+
+function paintCombat(area: Area, step: Step, locale: Locale): void {
+  const s: EngineState = step.state ?? {};
+  paintBattleSide(area, s, locale, { showPiles: true });
+  area.skip(1);
 
   const hand: any[] = s.hand ?? [];
   if (hand.length === 0) {
@@ -405,30 +476,223 @@ function genericOptions(area: Area, step: Step, locale: Locale, opts: { withDesc
   }
 }
 
+interface MapNodeLike {
+  col: number;
+  row: number;
+  type?: string;
+  visited?: boolean;
+  current?: boolean;
+  children?: { col?: number; row?: number }[];
+}
+
+function mapNodeStyle(type: unknown): { glyph: string; color: string } {
+  switch (String(type ?? '')) {
+    case 'Monster':
+      return { glyph: '⚔', color: C.orange };
+    case 'Elite':
+      return { glyph: '☠', color: C.red };
+    case 'Boss':
+      return { glyph: '♛', color: C.gold };
+    case 'RestSite':
+      return { glyph: '♨', color: C.green };
+    case 'Shop':
+      return { glyph: '$', color: C.yellow };
+    case 'Treasure':
+      return { glyph: '✦', color: C.gold };
+    case 'Unknown':
+    case 'Event':
+      return { glyph: '?', color: C.cyan };
+    case 'Ancient':
+      return { glyph: '◆', color: C.purple };
+    default:
+      return { glyph: '·', color: C.dim };
+  }
+}
+
+/**
+ * Text map of the act: columns stay horizontally aligned (as in the game's
+ * map), floors are stacked bottom-up, and the graph is split into side-by-side
+ * panels when it is taller than the viewport. Selectable next nodes carry their
+ * option number; the current node is bracketed; visited nodes are dimmed.
+ */
 function paintMap(area: Area, step: Step, locale: Locale): void {
   const s: EngineState = step.state ?? {};
+  const fm: any = s.full_map;
   const options: any[] = (s.options ?? []).filter((o: any) => o.action === 'select_map_node');
-  if (options.length > 0) {
-    for (let i = 0; i < options.length; i++) {
-      const o = options[i];
-      const label = String(o.label ?? '').trim() || `${o.args?.col},${o.args?.row}`;
-      area.segs([
-        { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
-        { text: label, st: { fg: C.white, bold: true } },
-      ]);
+  const choices: { col: number; row: number; label: string }[] = options.length
+    ? options.map((o) => ({
+        col: Number(o.args?.col),
+        row: Number(o.args?.row),
+        label: String(o.label ?? '').trim(),
+      }))
+    : ((s.choices ?? []) as any[]).map((c) => ({ col: Number(c.col), row: Number(c.row), label: '' }));
+
+  const rowMap = new Map<number, Map<number, MapNodeLike>>();
+  const addNode = (raw: any): void => {
+    if (!raw || typeof raw !== 'object') return;
+    const col = Number(raw.col);
+    const row = Number(raw.row);
+    if (!Number.isFinite(col) || !Number.isFinite(row)) return;
+    let rm = rowMap.get(row);
+    if (!rm) {
+      rm = new Map();
+      rowMap.set(row, rm);
+    }
+    if (!rm.has(col)) rm.set(col, raw as MapNodeLike);
+  };
+  for (const r of Array.isArray(fm?.rows) ? fm.rows : []) {
+    if (Array.isArray(r)) for (const n of r) addNode(n);
+    else addNode(r);
+  }
+  addNode(fm?.boss);
+  addNode(fm?.second_boss);
+
+  // Fallback when the engine supplied no graph: plain option list.
+  if (rowMap.size === 0) {
+    if (choices.length > 0) {
+      for (let i = 0; i < choices.length; i++) {
+        const c = choices[i];
+        const label = c.label || `${mapTypeName('', locale)} (${c.col},${c.row})`;
+        area.segs([
+          { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
+          { text: label, st: { fg: C.white, bold: true } },
+        ]);
+      }
+    } else {
+      area.line(ui(locale, 'map.noPath'), { fg: C.dim });
     }
     return;
   }
-  const choices: any[] = s.choices ?? [];
+
+  const choiceNo = new Map<string, number>();
+  choices.forEach((c, i) => choiceNo.set(`${c.col},${c.row}`, i + 1));
+
+  const cur: any = fm?.current_coord;
+  const curCoord = cur && Number.isFinite(Number(cur.col)) && Number.isFinite(Number(cur.row))
+    ? { col: Number(cur.col), row: Number(cur.row) }
+    : null;
+
+  const rowNums = [...rowMap.keys()].sort((a, b) => a - b);
+  const flat = rowNums.map((row) => ({
+    row,
+    nodes: [...rowMap.get(row)!.values()].sort((a, b) => a.col - b.col),
+  }));
+  const totalRows = flat.length;
+  let maxCol = 0;
+  for (const r of flat) for (const n of r.nodes) maxCol = Math.max(maxCol, n.col);
+
+  const panelW = (maxCol + 1) * 4 + 2;
+  const gutter = 2;
+  const maxPanelsByWidth = Math.max(1, Math.floor((area.w + gutter) / (panelW + gutter)));
+
+  // Reserve lines below the map for legend + options, then fit the graph.
+  const legendLines = wrapText(ui(locale, 'map.legend'), area.w).length;
+  const reserved = legendLines + choices.length + 2; // + blank + order hint
+  const availH = Math.max(4, area.h - reserved);
+  const rowHeight = 2; // node line + connector line
+  const maxRowsPerPanel = Math.max(2, Math.floor(availH / rowHeight));
+  let panelCount = Math.max(1, Math.ceil(totalRows / maxRowsPerPanel));
+  panelCount = Math.min(panelCount, maxPanelsByWidth);
+  const rowsPerPanel = Math.max(1, Math.ceil(totalRows / panelCount));
+  const chunks: typeof flat[] = [];
+  for (let k = 0; k < panelCount; k++) {
+    const slice = flat.slice(k * rowsPerPanel, (k + 1) * rowsPerPanel);
+    if (slice.length > 0) chunks.push(slice);
+  }
+
+  const maxXAll = area.x + area.w;
+  let blockH = 0;
+
+  for (let k = 0; k < chunks.length; k++) {
+    const chunk = chunks[k];
+    const px = area.x + k * (panelW + gutter);
+    if (px >= maxXAll) break;
+    const maxX = Math.min(maxXAll, px + panelW);
+    const lo = chunk[0]!.row;
+    const hi = chunk[chunk.length - 1]!.row;
+    let range: string;
+    if (chunk.length === 1) range = ui(locale, 'map.singleFloor', { row: lo });
+    else if (lo === 0) range = ui(locale, 'map.rangeFromStart', { to: hi });
+    else range = ui(locale, 'map.range', { from: lo, to: hi });
+    const hasBoss = chunk.some((r) => r.nodes.some((n) => String(n.type) === 'Boss'));
+    const header = `[${k + 1}] ${range}${hasBoss ? ui(locale, 'map.bossSuffix') : ''}`;
+    area.s.put(px + 1, area.y, truncate(header, Math.max(4, maxX - px - 1)), { fg: k === 0 ? C.gold : C.dim, bold: k === 0 }, maxX);
+
+    let line = 1;
+    for (let j = chunk.length - 1; j >= 0; j--) {
+      // ---- node line ----
+      const yNode = area.y + line;
+      for (const n of chunk[j]!.nodes) {
+        const gx = px + 2 + n.col * 4;
+        if (gx + 1 >= maxX || gx - 1 < area.x) continue;
+        const { glyph, color } = mapNodeStyle(n.type);
+        const isCur = n.current === true || (curCoord !== null && curCoord.col === n.col && curCoord.row === n.row);
+        const no = choiceNo.get(`${n.col},${n.row}`);
+        if (isCur) {
+          area.s.put(gx - 1, yNode, `[${glyph}]`, { fg: C.green, bold: true }, maxX);
+        } else if (no !== undefined) {
+          area.s.put(gx - 1, yNode, String(no), { fg: C.gold, bold: true, underline: true }, maxX);
+          area.s.put(gx, yNode, glyph, { fg: color, bold: true, underline: true }, maxX);
+        } else {
+          area.s.put(gx, yNode, glyph, n.visited ? { fg: C.muted } : { fg: color }, maxX);
+        }
+      }
+      line++;
+      if (j > 0) {
+        // ---- connector line between chunk[j-1] (lower) and chunk[j] (upper) ----
+        const yConn = area.y + line;
+        const lower = chunk[j - 1]!.nodes;
+        const upper = chunk[j]!;
+        const upperCols = new Set(upper.nodes.map((n) => n.col));
+        const marks = new Map<number, { chars: Set<string>; hot: boolean }>();
+        const mark = (pos: number, ch: string, hot: boolean): void => {
+          let mk = marks.get(pos);
+          if (!mk) {
+            mk = { chars: new Set(), hot: false };
+            marks.set(pos, mk);
+          }
+          mk.chars.add(ch);
+          if (hot) mk.hot = true;
+        };
+        for (const n of lower) {
+          const c = n.col;
+          for (const child of n.children ?? []) {
+            const p = Number(child?.col);
+            if (!Number.isFinite(p) || !upperCols.has(p)) continue;
+            const hot = choiceNo.has(`${p},${upper.row}`);
+            if (p === c) mark(2 + c * 4, '│', hot);
+            else if (p === c + 1) mark(4 + c * 4, '╱', hot);
+            else if (p === c - 1) mark(c * 4, '╲', hot);
+          }
+        }
+        for (const [pos, mk] of marks) {
+          const ch = mk.chars.has('╱') && mk.chars.has('╲') ? '╳' : mk.chars.has('╱') ? '╱' : mk.chars.has('╲') ? '╲' : '│';
+          const sx = px + pos;
+          if (sx < area.x || sx >= maxX) continue;
+          area.s.put(sx, yConn, ch, mk.hot ? { fg: C.gold, bold: true } : { fg: C.muted }, maxX);
+        }
+        line++;
+      }
+    }
+    blockH = Math.max(blockH, line);
+  }
+
+  area.row = blockH;
+  if (chunks.length > 1) area.line(ui(locale, 'map.orderHint'), { fg: C.dim });
+  for (const ln of wrapText(ui(locale, 'map.legend'), area.w)) area.line(ln, { fg: C.dim });
+  area.skip(1);
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i];
-    const label = `${mapTypeName(c.type, locale)} (${c.col},${c.row})`;
+    const node = rowMap.get(c.row)?.get(c.col);
+    const { glyph, color } = mapNodeStyle(node?.type);
+    const fallback = `${mapTypeName(node?.type, locale)} (${c.col},${c.row})`;
     area.segs([
       { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
-      { text: label, st: { fg: C.white, bold: true } },
+      { text: `${glyph} `, st: { fg: color, bold: true } },
+      { text: c.label || fallback, st: { fg: C.white, bold: true } },
     ]);
   }
-  if (choices.length === 0) area.line('（无路可走）', { fg: C.dim });
+  if (choices.length === 0) area.line(ui(locale, 'map.noPath'), { fg: C.dim });
 }
 
 function paintCardReward(area: Area, step: Step, locale: Locale): void {
@@ -458,13 +722,8 @@ function paintCardSelect(area: Area, step: Step, locale: Locale): void {
 
   const enemies: any[] = s.enemies ?? [];
   if (Array.isArray(s.enemies) && enemies.length > 0) {
-    const alive = enemies.filter((e) => (e.hp ?? 1) > 0);
-    if (alive.length > 0) {
-      area.skip(1);
-      for (const e of enemies) {
-        enemyLine(area, e, enemies.indexOf(e), locale);
-      }
-    }
+    area.skip(1);
+    paintBattleSide(area, s, locale, { showPiles: false });
   }
   area.skip(1);
 
@@ -654,6 +913,26 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     return;
   }
 
+  if (overlay.kind === 'log') {
+    titleOut.title = ui(locale, 'over.logTitle');
+    const lines: { text: string; st: Style }[] = [];
+    for (const entry of view.log) {
+      const st: Style = entry.kind === 'action' ? { fg: C.gold, bold: true } : { fg: C.fg };
+      for (const ln of wrapText(entry.text, area.w)) lines.push({ text: ln, st });
+    }
+    if (lines.length === 0) {
+      area.line(ui(locale, 'log.empty'), { fg: C.dim });
+      return;
+    }
+    const pageH = Math.max(1, h - 1);
+    const pages = Math.max(1, Math.ceil(lines.length / pageH));
+    const page = Math.min(Math.max(0, overlay.page), pages - 1);
+    for (const ln of lines.slice(page * pageH, (page + 1) * pageH)) area.line(ln.text, ln.st);
+    area.row = h - 1;
+    area.line(ui(locale, 'over.page', { page: page + 1, pages }), { fg: C.dim });
+    return;
+  }
+
   if (overlay.kind === 'deck') {
     const deck: any[] = st.player?.deck ?? [];
     titleOut.title = ui(locale, 'over.deckTitle', { n: deck.length });
@@ -747,6 +1026,23 @@ function paintRun(area: Area, view: EngineView, step: Step): void {
   paintMain(area, view, step);
 }
 
+/** Right-hand action log column (shown on wide terminals). */
+function paintLogPanel(s: Screen, view: EngineView, x: number, y: number, w: number, h: number): void {
+  const locale = view.locale;
+  s.box(x, y, w, h, ui(locale, 'log.title'), { fg: C.border }, { fg: C.gold, bold: true });
+  const area = new Area(s, x + 2, y + 1, Math.max(4, w - 4), Math.max(1, h - 2));
+  const lines: { text: string; st: Style }[] = [];
+  for (const entry of view.log) {
+    const st: Style = entry.kind === 'action' ? { fg: C.gold, bold: true } : { fg: C.fg };
+    for (const ln of wrapText(entry.text, area.w)) lines.push({ text: ln, st });
+  }
+  if (lines.length === 0) {
+    area.line(ui(locale, 'log.empty'), { fg: C.dim });
+    return;
+  }
+  for (const ln of lines.slice(-area.h)) area.line(ln.text, ln.st);
+}
+
 // ---------------------------------------------------------------------------
 // Message / hint line
 // ---------------------------------------------------------------------------
@@ -823,10 +1119,14 @@ export function renderEngineFrame(view: EngineView, cols: number, rows: number):
       void inner;
       drawRoomBar(s, view, roomKind(step, view.locale));
     } else {
-      s.box(0, 2, s.cols, s.rows - 4, truncate(title, Math.max(4, s.cols - 8)), { fg: C.border }, { fg: C.gold, bold: true });
-      drawRoomBar(s, view, roomKind(step, view.locale));
-      const area = new Area(s, 2, 3, s.cols - 4, s.rows - 6);
+      const showLog = s.cols >= 100;
+      const logW = showLog ? Math.min(40, Math.max(26, Math.floor(s.cols * 0.24))) : 0;
+      const mainW = showLog ? s.cols - logW - 1 : s.cols;
+      s.box(0, 2, mainW, s.rows - 4, truncate(title, Math.max(4, mainW - 8)), { fg: C.border }, { fg: C.gold, bold: true });
+      drawRoomBar(s, view, roomKind(step, view.locale), mainW - 1);
+      const area = new Area(s, 2, 3, mainW - 4, s.rows - 6);
       paintRun(area, view, step);
+      if (showLog) paintLogPanel(s, view, mainW + 1, 2, logW, s.rows - 4);
     }
   } else {
     drawTopBar(s, view);

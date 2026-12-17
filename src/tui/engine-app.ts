@@ -81,6 +81,7 @@ export class EngineApp {
       notice: '',
       overlay: null,
       pending: null,
+      log: [],
     };
   }
 
@@ -239,6 +240,10 @@ export class EngineApp {
         this.toggleOverlay('relics');
         return;
       }
+      if (cmd === 'log' || cmd === 'history') {
+        this.toggleOverlay('log');
+        return;
+      }
       this.view.overlay = null;
       this.onChange();
       return;
@@ -274,6 +279,10 @@ export class EngineApp {
     }
     if (cmd === 'relics' || cmd === 'r') {
       this.toggleOverlay('relics');
+      return;
+    }
+    if (cmd === 'log' || cmd === 'history') {
+      this.toggleOverlay('log');
       return;
     }
 
@@ -350,6 +359,7 @@ export class EngineApp {
     this.view.message = '';
     this.view.tone = '';
     this.view.notice = '';
+    this.view.log = [];
     this.view.setup = {
       character: this.view.setup.character,
       seed: randomSeed(),
@@ -433,6 +443,7 @@ export class EngineApp {
       v.pending = null;
       v.overlay = null;
       v.notice = '';
+      v.log = [];
       v.tone = 'success';
       v.message = ui(locale, 'setup.started', {
         character: characterLabel(locale, v.setup.character),
@@ -554,6 +565,15 @@ export class EngineApp {
     this.view.overlay = null;
     this.view.message = '';
     this.view.tone = '';
+    // Append the engine's action label + state diff as the side-panel log.
+    const label = typeof reply.label === 'string' ? reply.label.trim() : '';
+    if (label) this.view.log.push({ text: label, kind: 'action' });
+    for (const raw of Array.isArray(reply.details) ? reply.details : []) {
+      const text = String(raw ?? '').trim();
+      if (!text || text === label) continue;
+      this.view.log.push({ text, kind: 'detail' });
+    }
+    if (this.view.log.length > 400) this.view.log.splice(0, this.view.log.length - 400);
     this.updateNotice(reply.step);
     this.autosave();
     this.onChange();

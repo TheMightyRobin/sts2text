@@ -1,7 +1,13 @@
 import type { Step } from '../engine/client';
 import type { Locale } from './engine-text';
 
-export type OverlayKind = 'help' | 'deck' | 'relics';
+export type OverlayKind = 'help' | 'deck' | 'relics' | 'log';
+
+/** One line in the action/history log (engine `label` or `details` entry). */
+export interface LogEntry {
+  text: string;
+  kind: 'action' | 'detail';
+}
 
 export type EnginePending =
   | { kind: 'target'; cardIndex: number }
@@ -34,6 +40,8 @@ export interface EngineView {
   notice: string;
   overlay: OverlayState | null;
   pending: EnginePending | null;
+  /** Action history accumulated from engine replies (shown in the side panel). */
+  log: LogEntry[];
 }
 
 /** Loosely-typed live state payload (engine JSON). */

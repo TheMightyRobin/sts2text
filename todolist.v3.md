@@ -60,6 +60,20 @@
   注意：引擎 Rust 后端未实现 `discard_potion`（返回 not supported），TUI 不暴露丢弃药水命令。
 - **完成标准**：✅ 现有 TUI 可完整游玩（中/英），刷新可续档；逐屏中文正确（少数新卡中文描述引擎数据缺失时回退英文）。
 
+## 里程碑 2.5 — 前端信息完善（地图 / 战斗资源 / 行动记录） ✅ 完成
+
+- [x] 地图可视化：`map_select` 读取 `state.full_map`（rows/children/visited/current/boss/second_boss）与 `choices`，
+      按列对齐、自下而上堆叠，超出视口高度时自动分栏（左→右、栏内自下而上）；节点用图例符号 + 颜色区分类型，
+      可选节点标数字并高亮通往它们的连线，当前节点 `[ ]`，已访问节点变暗；下方保留图例与编号选项列表。中英双语。
+- [x] 战斗信息：玩家行增加 `★ 星星`（储君）；新增遗物行（名称+计数）、充能球行（故障机器人：`N/slots`、被动/激发、
+      `空` 槽位）、奥斯提行（亡灵契约师宠物 HP/格挡/倒下）；顶栏同步显示 `★`。`card_select` 的战斗分支复用同一状态区。
+- [x] 行动记录：累积引擎每个 action 回复的 `label` 与 `details`（中文本地化短句），宽屏（≥100 列）在右侧常驻
+      「行动记录」分栏显示最新条目，窄屏可用 `log` 覆盖层分页查看；新开一局清空，切语言保留，不随存档持久化。
+- [x] 引擎小补丁（`.ref`，gitignored）：`sts2-workbench/src/game.rs` `fill_combat` 把 `view.stars` 写入 `state.stars`
+      （含战斗内选择界面），重新编译零 AI wasm 并更新 `src/engine/pkg/sts2_workbench_wasm_bg.wasm.gz`（3.92MB）。
+- 验证：无头 Chrome E2E 覆盖铁甲战士/故障机器人/储君/亡灵契约师（中文）与英文窄窗口：地图分栏/当前标记/图例/选项、
+  遗物/球/星/奥斯提渲染、右侧记录与 `log` 覆盖层、刷新后从地图续档；`node tools/engine-smoke.mjs` 仍通过。
+
 ## 里程碑 3 — 部署到 Cloudflare Pages
 
 - [ ] 3a `vite build` 出 `dist/`；按需加 `public/_headers`（wasm 的 `application/wasm`、`no-transform`）
