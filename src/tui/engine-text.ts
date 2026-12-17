@@ -63,6 +63,7 @@ const DICT: Record<string, [zh: string, en: string] | string> = {
   'combat.orbEmpty': ['空', 'empty'],
   'combat.osty': ['奥斯提', 'Osty'],
   'combat.ostyDown': ['奥斯提（已倒下）', 'Osty (down)'],
+  'combat.damageByTarget': ['（实际伤害：{list}）', ' (actual damage: {list})'],
 
   'map.choose': ['选择前进的道路', 'Choose your path'],
   'map.hint': ['输入编号选择路径 · deck / relics · help', 'Type a number to pick a path · deck / relics · help'],

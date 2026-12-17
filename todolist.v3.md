@@ -72,6 +72,11 @@
       「行动记录」分栏显示最新条目，窄屏可用 `log` 覆盖层分页查看；新开一局清空，切语言保留，不随存档持久化。
 - [x] 引擎小补丁（`.ref`，gitignored）：`sts2-workbench/src/game.rs` `fill_combat` 把 `view.stars` 写入 `state.stars`
       （含战斗内选择界面），重新编译零 AI wasm 并更新 `src/engine/pkg/sts2_workbench_wasm_bg.wasm.gz`（3.92MB）。
+- [x] 战斗卡牌实时数值：手牌与战斗内选牌用引擎的实时预览（`damage_preview` 已改走 `card_damage_live`，
+      `block_preview` 走 `card_block_live`）改写卡面文字，力量/虚弱/易伤/锻造等即时生效（如君王之剑 10+8→18、
+      易伤打击 6→9、虚弱打击 6→4；多敌人数值不同时追加“实际伤害：[1] x · [2] y”）。
+      引擎补丁另注入 `targettype`/`hitcount`/`calculatedblock`/`gainsblock` 并修正 `choose_branch` 的 else 分支，
+      解决 `SOVEREIGN_BLADE` 等模板在中文下回退英文（`Deal 10 damage.`）的问题；重编零 AI wasm。
 - 验证：无头 Chrome E2E 覆盖铁甲战士/故障机器人/储君/亡灵契约师（中文）与英文窄窗口：地图分栏/当前标记/图例/选项、
   遗物/球/星/奥斯提渲染、右侧记录与 `log` 覆盖层、刷新后从地图续档；`node tools/engine-smoke.mjs` 仍通过。
 

@@ -267,6 +267,68 @@ function cardHeadSegs(
   return segs;
 }
 
+/** Replace printed damage numbers inside a card's description with the live value. */
+function replaceDamageNumber(text: string, value: number): string {
+  let out = text.replace(/(造成\s*)(\d+)(\s*点\s*伤害)/g, (_m, a: string, _n: string, c: string) => `${a}${value}${c}`);
+  out = out.replace(/(\b(?:Deal|Deals)\s+)(\d+)(\s+damage\b)/gi, (_m, a: string, _n: string, c: string) => `${a}${value}${c}`);
+  return out;
+}
+
+/** Replace printed block numbers inside a card's description with the live value. */
+function replaceBlockNumber(text: string, value: number): string {
+  let out = text.replace(/(获得\s*)(\d+)(\s*点\s*格挡)/g, (_m, a: string, _n: string, c: string) => `${a}${value}${c}`);
+  out = out.replace(/(\b(?:Gain|Gains)\s+)(\d+)(\s+Block\b)/gi, (_m, a: string, _n: string, c: string) => `${a}${value}${c}`);
+  return out;
+}
+
+/**
+ * Card copy whose description reflects the engine's live numeric previews:
+ * `damage_preview` (per living enemy, folded through Strength / Weak /
+ * Vulnerable / …) and `block_preview` (Dexterity / Frail / calculated block).
+ */
+function liveCard(card: any, state: EngineState | undefined, locale: Locale): any {
+  if (!card || typeof card !== 'object') return card;
+  const orig = String(card.description ?? '');
+  if (!orig) return card;
+  let desc = orig;
+  let changed = false;
+
+  const dp = card.damage_preview;
+  if (dp && typeof dp === 'object') {
+    const enemies: any[] = Array.isArray(state?.enemies) ? state!.enemies : [];
+    const entries: { value: number; label: number }[] = [];
+    for (const [k, raw] of Object.entries(dp as Record<string, unknown>)) {
+      const value = Number(raw);
+      if (!Number.isFinite(value)) continue;
+      const key = Number(k);
+      const pos = enemies.findIndex((e) => Number(e?.index) === key);
+      entries.push({ value, label: (pos >= 0 ? pos : key) + 1 });
+    }
+    if (entries.length > 0) {
+      const distinct = [...new Set(entries.map((e) => e.value))];
+      if (distinct.length === 1) {
+        const next = replaceDamageNumber(desc, distinct[0]!);
+        if (next !== desc) {
+          desc = next;
+          changed = true;
+        }
+      } else {
+        const list = entries.map((e) => `[${e.label}] ${e.value}`).join(' · ');
+        desc = `${desc.replace(/\n/g, ' ')} ${ui(locale, 'combat.damageByTarget', { list })}`;
+        changed = true;
+      }
+    }
+  }
+  if (typeof card.block_preview === 'number' && Number.isFinite(card.block_preview)) {
+    const next = replaceBlockNumber(desc, card.block_preview);
+    if (next !== desc) {
+      desc = next;
+      changed = true;
+    }
+  }
+  return changed ? { ...card, description: desc } : card;
+}
+
 function cardOneLine(area: Area, card: any, locale: Locale, opts: { number?: number | string; numberColor?: string; dim?: boolean; extra?: string } = {}): void {
   const segs = cardHeadSegs(card, locale, { number: opts.number, numberColor: opts.numberColor, extra: opts.extra });
   const descStyle: Style = { fg: opts.dim ? C.muted : C.fg };
@@ -417,7 +479,7 @@ function paintCombat(area: Area, step: Step, locale: Locale): void {
     return;
   }
   for (let i = 0; i < hand.length; i++) {
-    const c = hand[i];
+    const c = liveCard(hand[i], s, locale);
     const playable = c.can_play !== false;
     let extra = '';
     if (!playable) {
@@ -908,7 +970,7 @@ function paintCardSelect(area: Area, step: Step, locale: Locale): void {
 
   const cards: any[] = s.cards ?? [];
   for (let i = 0; i < cards.length; i++) {
-    cardDetail(area, cards[i], locale, { number: i + 1 });
+    cardDetail(area, liveCard(cards[i], s, locale), locale, { number: i + 1 });
     area.skip(1);
   }
   if (cards.length === 0) area.line(ui(locale, 'msg.noMoreCards'), { fg: C.dim });
