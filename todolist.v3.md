@@ -112,11 +112,20 @@
       实现：`Screen.hits`/`HitRegion` + `ClickAction`（engine-view），`Area.hitRows` 绘制时登记热区，
       `main.ts` 监听 pointerdown/up/move（拖拽超过 6px 不算点击）、按 `.xterm-screen` 网格换算；
       无头 Chrome 实测设置/事件选项/地图节点/出牌/结束回合/多敌人目标与取消/浮层开关/选牌分页与选牌全部通过。
-- [ ] 5b 移动端竖屏适配：只针对竖屏优化（不要求横屏），保持现配色与终端文字风格，仍走 xterm。
+- [x] 5b 移动端竖屏适配：只针对竖屏优化（不要求横屏），保持现配色与终端文字风格，仍走 xterm。
       视口 `viewport-fit=cover` + `100dvh`/`visualViewport` + `safe-area-inset-*`；按屏宽动态字号（约 44 列，12–14px）；
       窄屏紧凑布局（顶栏/房间栏按钮收拢、手牌改可点的大行、地图保留纵向/分页回退）；底部触控按钮栏
       （牌组/遗物/记录/结束回合等），行动记录在竖屏默认隐藏、点击「记录」以浮层显示；
       `touch-action: manipulation`、禁长按选中与页面回弹；点击操作不自动唤起软键盘，仅在显式输入时聚焦。
+      实现：`style.css`/`index.html` 视口与安全区、`#app` flex 纵排 + `#touchbar`；`main.ts` 按宽度选字号
+      （≤900px 目标 44 列 10–14px，桌面 15px）、`visualViewport`/`ResizeObserver` 重排、触屏 `pointerdown`
+      阻止自动聚焦/选中（仅输入行与「输入」按钮聚焦）、上下滑动翻页、底部触控栏动态渲染（主操作/翻页/浮层/语言/输入）；
+      `engine-render.ts` 窄屏 <72 列紧凑顶栏与房间栏、手牌整段多行卡片 + 自动分页、地图纵向按楼层分页、
+      选项/事件/设置大行间距、浮层帮助换行分页/窄屏牌组分页；`engine-app.ts` 允许战斗手牌与地图分页；
+      光标改为普通箭头，悬停热区手型、输入行 I-beam。
+      无头 Chrome（390×844 触屏模拟，47 列 14px）实测：触控手牌出牌/结束回合/记录浮层/牌组多行浮层/输入行聚焦打字
+      提交/点外部收起键盘/中英切换/地图两页与按钮及滑动翻页/事件选项/选牌点卡；桌面 1200×850 复测触控栏隐藏、
+      手型/箭头/I-beam 光标与鼠标点牌。`npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 通过。
 - **完成标准**：桌面端可全鼠标通关一局（含目标选择、选牌分页、商店、浮层）；手机竖屏可正常游玩且行动记录可点击显隐；
   `npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全绿。
 

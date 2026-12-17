@@ -224,7 +224,11 @@ export class EngineApp {
 
   private turnListPage(delta: number): boolean {
     const decision = this.view.step?.decision;
-    if (decision !== 'card_select' && decision !== 'card_reward') return false;
+    const paged =
+      decision === 'card_select' ||
+      decision === 'card_reward' ||
+      ((decision === 'combat_play' || decision === 'map_select') && this.view.listPages > 1);
+    if (!paged) return false;
     this.view.listPage = Math.max(0, this.view.listPage + delta);
     this.view.message = '';
     this.view.tone = '';

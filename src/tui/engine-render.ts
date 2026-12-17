@@ -213,30 +213,55 @@ function floorLabel(step: Step, locale: Locale): string {
 // Chrome
 // ---------------------------------------------------------------------------
 
+/** Narrow portrait phones: compress chrome and prefer readable stacked cards. */
+function isCompactChrome(s: Screen): boolean {
+  return s.cols < 72;
+}
+
 function drawTopBar(s: Screen, view: EngineView): void {
   const y = 0;
   const bg = '#141210';
   for (let x = 0; x < s.cols; x++) s.setCell(x, y, ' ', { bg });
+  const compact = isCompactChrome(s);
   let x = s.put(1, y, '⚔ ', { fg: C.gold, bg });
-  x = s.put(x, y, ui(view.locale, 'app.title'), { fg: C.white, bold: true, bg }, s.cols - 2);
+  if (!compact) {
+    x = s.put(x, y, ui(view.locale, 'app.title'), { fg: C.white, bold: true, bg }, s.cols - 2);
+  }
   const step = view.step;
   if (!step || view.phase !== 'run') return;
   const st: EngineState = step.state ?? {};
   const p = st.player ?? {};
-  x = s.put(x, y, '  │  ', { fg: C.muted, bg });
+  const sep = compact ? ' ' : '  ';
+  const segs: Seg[] = [];
   const hp = Number(p.hp ?? 0);
   const maxHp = Number(p.max_hp ?? 1);
-  x = s.put(x, y, `♥ ${hp}/${maxHp}`, { fg: hpColor(hp, maxHp), bg, bold: true });
+  segs.push({ text: `♥ ${hp}/${maxHp}`, st: { fg: hpColor(hp, maxHp), bg, bold: true } });
   if (typeof p.block === 'number' && p.block > 0) {
-    x = s.put(x, y, `  ⛨ ${p.block}`, { fg: C.cyan, bg, bold: true });
+    segs.push({ text: `${sep}⛨ ${p.block}`, st: { fg: C.cyan, bg, bold: true } });
   }
-  x = s.put(x, y, `  ◈ ${p.gold ?? 0}`, { fg: C.gold, bg });
+  segs.push({ text: `${sep}◈ ${p.gold ?? 0}`, st: { fg: C.gold, bg } });
   if (typeof st.energy === 'number' && typeof st.max_energy === 'number') {
-    x = s.put(x, y, `  ⚡ ${st.energy}/${st.max_energy}`, { fg: C.yellow, bg, bold: true });
+    segs.push({ text: `${sep}⚡ ${st.energy}/${st.max_energy}`, st: { fg: C.yellow, bg, bold: true } });
   }
   if (typeof st.stars === 'number' && (st.stars > 0 || String(p.name ?? '') === 'Regent')) {
-    x = s.put(x, y, `  ★ ${st.stars}`, { fg: C.gold, bg, bold: true });
+    segs.push({ text: `${sep}★ ${st.stars}`, st: { fg: C.gold, bg, bold: true } });
   }
+  if (compact) {
+    // No app title / player name on narrow screens: fit the vital stats.
+    const guide = x;
+    const fits = segs.every((sg, i) => {
+      void i;
+      return guide + segs.reduce((n, q) => n + displayWidth(q.text), 0) <= s.cols - 1;
+    });
+    for (const sg of segs) {
+      const room = s.cols - 1 - x;
+      if (room <= 0) break;
+      x = s.put(x, y, fits ? sg.text : truncate(sg.text, room), sg.st, s.cols - 1);
+    }
+    return;
+  }
+  x = s.put(x, y, '  │  ', { fg: C.muted, bg });
+  for (const sg of segs) x = s.put(x, y, sg.text, sg.st, s.cols - 1);
   if (p.display_name) {
     x = s.put(x, y, '  │  ', { fg: C.muted, bg });
     s.put(x, y, truncate(String(p.display_name), Math.max(0, s.cols - x - 1)), { fg: C.fg, bg }, s.cols - 1);
@@ -280,9 +305,11 @@ function roomButtons(view: EngineView): { label: string; action: ClickAction; bo
 function drawRoomBar(s: Screen, view: EngineView, title: string, rightEdge: number = s.cols - 1): void {
   if (!view.step) return;
   const y = 1;
+  const compact = isCompactChrome(s);
   const right = floorLabel(view.step, view.locale);
-  const floorX = Math.max(20, rightEdge - displayWidth(right));
-  const buttons = roomButtons(view);
+  const rightW = displayWidth(right);
+  const floorX = compact ? Math.max(6, rightEdge - rightW) : Math.max(20, rightEdge - rightW);
+  const buttons = compact ? [] : roomButtons(view);
   const placed: { x: number; w: number; label: string; action: ClickAction; bold?: boolean }[] = [];
   let cursor = floorX - 2;
   for (let i = buttons.length - 1; i >= 0; i--) {
@@ -297,7 +324,7 @@ function drawRoomBar(s: Screen, view: EngineView, title: string, rightEdge: numb
   let x = s.put(1, y, '◆ ', { fg: C.gold, bold: true });
   const titleRoom = Math.max(0, limit - x);
   if (titleRoom > 0) s.put(x, y, truncate(title, titleRoom), { fg: C.white, bold: true }, x + titleRoom);
-  s.put(floorX, y, right, { fg: C.dim }, rightEdge);
+  s.put(floorX, y, truncate(right, Math.max(0, rightEdge - floorX)), { fg: C.dim }, rightEdge);
   for (const p of placed) {
     s.put(p.x, y, '[', { fg: C.muted }, p.x + p.w - 1);
     s.put(p.x + 1, y, p.label, { fg: C.gold, bold: !!p.bold }, p.x + p.w - 1);
@@ -537,6 +564,79 @@ function paintBattleSide(area: Area, s: EngineState, locale: Locale, opts: { sho
   }
 }
 
+function combatCardExtra(card: any, s: EngineState, locale: Locale): string {
+  if (card.can_play !== false) return '';
+  const noEnergy = typeof card.cost === 'number' && typeof s.energy === 'number' && card.cost > s.energy;
+  return `[${ui(locale, noEnergy ? 'combat.cannotAfford' : 'combat.unplayable')}]`;
+}
+
+/** Height of one compact hand card block: title (with extra) + wrapped description + spacer. */
+function compactHandCardHeight(card: any, locale: Locale, w: number, number: number, extra: string): number {
+  const indent = 3;
+  const inner = Math.max(4, w - indent);
+  let rows = segsRows(cardHeadSegs(card, locale, { number, extra }), w);
+  if (card.upgrade_preview?.description) {
+    rows += wrapText(`→ ${String(card.upgrade_preview.description).replace(/\n/g, ' / ')}`, inner).length;
+  }
+  if (card.description) {
+    rows += wrapText(String(card.description), inner).length;
+  }
+  return rows + 1;
+}
+
+/**
+ * Narrow screens: show each hand card as a full detail block (title + wrapped
+ * description) so numbers/effects stay readable, with whole-block tap targets
+ * and pagination when the hand does not fit.
+ */
+function paintCompactHand(area: Area, view: EngineView, s: EngineState, hand: any[], locale: Locale): void {
+  if (hand.length === 0) {
+    view.listPage = 0;
+    view.listPages = 1;
+    area.line(ui(locale, 'combat.hand') + '：（空）', { fg: C.dim });
+    return;
+  }
+  const cards = hand.map((c) => liveCard(c, s, locale));
+  const extras = cards.map((c) => combatCardExtra(c, s, locale));
+  const heights = cards.map((c, i) => compactHandCardHeight(c, locale, area.w, i + 1, extras[i]!));
+  const avail = Math.max(1, area.remaining);
+  let pages = paginateByRows(heights, avail);
+  if (pages.length > 1) pages = paginateByRows(heights, Math.max(1, avail - 1));
+  const totalPages = Math.max(1, pages.length);
+  const page = Math.min(Math.max(0, view.listPage), totalPages - 1);
+  view.listPage = page;
+  view.listPages = totalPages;
+  const indices = pages[page] ?? [];
+  for (const idx of indices) {
+    const c = cards[idx]!;
+    const playable = c.can_play !== false;
+    const y0 = area.row;
+    cardDetail(area, c, locale, { number: idx + 1, dim: !playable, extra: extras[idx] });
+    // While choosing a target for the previous card, number keys pick enemies
+    // instead, so hand cards are not clickable in that mode.
+    if (!view.pending) area.hitRows(y0, area.row, { kind: 'command', cmd: String(idx + 1) });
+    area.skip(1);
+  }
+  if (totalPages > 1) {
+    const first = (indices[0] ?? 0) + 1;
+    const last = (indices[indices.length - 1] ?? 0) + 1;
+    area.row = Math.max(0, area.h - 1);
+    drawPagerFooter(
+      area,
+      locale,
+      ui(locale, 'pager.list', {
+        page: page + 1,
+        pages: totalPages,
+        from: first,
+        to: last,
+        total: cards.length,
+      }),
+      { kind: 'page', delta: -1 },
+      { kind: 'page', delta: 1 },
+    );
+  }
+}
+
 function paintCombat(area: Area, view: EngineView, step: Step): void {
   const locale = view.locale;
   const s: EngineState = step.state ?? {};
@@ -546,16 +646,18 @@ function paintCombat(area: Area, view: EngineView, step: Step): void {
   const hand: any[] = s.hand ?? [];
   if (hand.length === 0) {
     area.line(ui(locale, 'combat.hand') + '：（空）', { fg: C.dim });
+    view.listPages = 1;
     return;
   }
+  if (area.w < 64) {
+    paintCompactHand(area, view, s, hand, locale);
+    return;
+  }
+  view.listPages = 1;
   for (let i = 0; i < hand.length; i++) {
     const c = liveCard(hand[i], s, locale);
     const playable = c.can_play !== false;
-    let extra = '';
-    if (!playable) {
-      const noEnergy = typeof c.cost === 'number' && typeof s.energy === 'number' && c.cost > s.energy;
-      extra = `[${ui(locale, noEnergy ? 'combat.cannotAfford' : 'combat.unplayable')}]`;
-    }
+    const extra = combatCardExtra(c, s, locale);
     const y0 = area.row;
     cardOneLine(area, c, locale, { number: i + 1, numberColor: playable ? C.gold : C.muted, dim: !playable, extra });
     // While choosing a target for the previous card, number keys pick enemies
@@ -568,18 +670,22 @@ function genericOptions(area: Area, step: Step, locale: Locale, opts: { withDesc
   const s: EngineState = step.state ?? {};
   const options: any[] = s.options ?? [];
   const eventOptions: any[] = Array.isArray(s.event_options) ? s.event_options : [];
+  const compactGap = area.w < 64;
   if (options.length === 0) {
     if (eventOptions.length > 0) {
       for (let i = 0; i < eventOptions.length; i++) {
         const eo = eventOptions[i];
         const title = looksLikeLocKey(String(eo.title ?? '')) ? prettyLocKey(String(eo.title)) : String(eo.title ?? `#${eo.index}`);
         const locked = !!eo.is_locked;
+        const y0 = area.row;
         area.segs([
           { text: `${i + 1}. `, st: { fg: locked ? C.muted : C.gold, bold: true } },
           { text: title, st: { fg: locked ? C.dim : C.white, bold: true } },
           ...(locked ? [{ text: `  [${ui(locale, 'label.locked')}]`, st: { fg: C.dim } }] : []),
         ]);
         if (opts.withDescription && eo.description) area.wrap(String(eo.description), { fg: C.dim }, 4);
+        if (compactGap) area.skip(1);
+        void y0;
       }
     } else {
       area.line('（无可用选项）', { fg: C.dim });
@@ -610,6 +716,7 @@ function genericOptions(area: Area, step: Step, locale: Locale, opts: { withDesc
       ...(enabled ? [] : [{ text: `  [${ui(locale, 'label.locked')}]`, st: { fg: C.dim } }]),
     ]);
     if (opts.withDescription && desc) area.wrap(desc, { fg: C.dim }, 4);
+    if (compactGap) area.skip(1);
     if (enabled) area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
 }
@@ -655,6 +762,7 @@ function paintMapChoices(
   rowMap: Map<number, Map<number, MapNodeLike>>,
   locale: Locale,
 ): void {
+  const compactGap = area.w < 64;
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i];
     const node = rowMap.get(c.row)?.get(c.col);
@@ -666,6 +774,7 @@ function paintMapChoices(
       { text: `${glyph} `, st: { fg: color, bold: true } },
       { text: c.label || fallback, st: { fg: C.white, bold: true } },
     ]);
+    if (compactGap) area.skip(1);
     area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
   if (choices.length === 0) area.line(ui(locale, 'map.noPath'), { fg: C.dim });
@@ -844,7 +953,7 @@ function paintMapHorizontal(
  * next nodes carry their option number; the current node is bracketed; visited
  * nodes are dimmed.
  */
-function paintMap(area: Area, step: Step, locale: Locale): void {
+function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): void {
   const s: EngineState = step.state ?? {};
   const fm: any = s.full_map;
   const options: any[] = (s.options ?? []).filter((o: any) => o.action === 'select_map_node');
@@ -878,6 +987,8 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
 
   // Fallback when the engine supplied no graph: plain option list.
   if (rowMap.size === 0) {
+    view.listPage = 0;
+    view.listPages = 1;
     if (choices.length > 0) {
       for (let i = 0; i < choices.length; i++) {
         const c = choices[i];
@@ -912,32 +1023,51 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
   let maxCol = 0;
   for (const r of flat) for (const n of r.nodes) maxCol = Math.max(maxCol, n.col);
 
-  if (paintMapHorizontal(area, locale, flat, maxCol, choiceNo, curCoord, choices, rowMap)) return;
+  if (paintMapHorizontal(area, locale, flat, maxCol, choiceNo, curCoord, choices, rowMap)) {
+    view.listPage = 0;
+    view.listPages = 1;
+    return;
+  }
 
   const panelW = (maxCol + 1) * 4 + 2;
   const gutter = 2;
   const maxPanelsByWidth = Math.max(1, Math.floor((area.w + gutter) / (panelW + gutter)));
 
   // Reserve lines below the map for legend + options, then fit the graph.
-  const legendLines = wrapText(ui(locale, 'map.legend'), area.w).length;
-  const reserved = legendLines + choices.length + 2; // + blank + order hint
-  const availH = Math.max(4, area.h - reserved);
-  const rowHeight = 2; // node line + connector line
-  const maxRowsPerPanel = Math.max(2, Math.floor(availH / rowHeight));
-  let panelCount = Math.max(1, Math.ceil(totalRows / maxRowsPerPanel));
-  panelCount = Math.min(panelCount, maxPanelsByWidth);
-  const rowsPerPanel = Math.max(1, Math.ceil(totalRows / panelCount));
-  const chunks: typeof flat[] = [];
-  for (let k = 0; k < panelCount; k++) {
-    const slice = flat.slice(k * rowsPerPanel, (k + 1) * rowsPerPanel);
-    if (slice.length > 0) chunks.push(slice);
+  const legendText = ui(locale, 'map.legend');
+  const legendLines = wrapText(legendText, area.w).length;
+  const compactGap = area.w < 64;
+  const choiceRows = Math.max(1, choices.length) * (compactGap ? 2 : 1);
+  const rowHeight = 2; // node line + connector line + panel header
+  const layoutPanels = (withPager: boolean): { maxRowsPerPanel: number; totalPanels: number; pages: number } => {
+    const reserved = legendLines + choiceRows + 2 + (withPager ? 1 : 0); // blanks + order hint + pager
+    const availH = Math.max(4, area.h - reserved);
+    const maxRowsPerPanel = Math.max(2, Math.floor(availH / rowHeight));
+    const totalPanels = Math.max(1, Math.ceil(totalRows / maxRowsPerPanel));
+    const pages = Math.max(1, Math.ceil(totalPanels / maxPanelsByWidth));
+    return { maxRowsPerPanel, totalPanels, pages };
+  };
+  // Narrow portrait screens fit one panel column: page the floor bands instead
+  // of clipping the upper floors off the bottom of the screen.
+  let lay = layoutPanels(false);
+  if (lay.pages > 1) lay = layoutPanels(true);
+  const { maxRowsPerPanel, totalPanels, pages } = lay;
+  const page = Math.min(Math.max(0, view.listPage), pages - 1);
+  view.listPage = page;
+  view.listPages = pages;
+  const firstPanel = page * maxPanelsByWidth;
+  const lastPanel = Math.min(totalPanels, firstPanel + maxPanelsByWidth);
+  const chunks: { rows: typeof flat; panelIdx: number }[] = [];
+  for (let p = firstPanel; p < lastPanel; p++) {
+    const slice = flat.slice(p * maxRowsPerPanel, (p + 1) * maxRowsPerPanel);
+    if (slice.length > 0) chunks.push({ rows: slice, panelIdx: p });
   }
 
   const maxXAll = area.x + area.w;
   let blockH = 0;
 
   for (let k = 0; k < chunks.length; k++) {
-    const chunk = chunks[k];
+    const { rows: chunk, panelIdx } = chunks[k]!;
     const px = area.x + k * (panelW + gutter);
     if (px >= maxXAll) break;
     const maxX = Math.min(maxXAll, px + panelW);
@@ -948,7 +1078,7 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
     else if (lo === 0) range = ui(locale, 'map.rangeFromStart', { to: hi });
     else range = ui(locale, 'map.range', { from: lo, to: hi });
     const hasBoss = chunk.some((r) => r.nodes.some((n) => String(n.type) === 'Boss'));
-    const header = `[${k + 1}] ${range}${hasBoss ? ui(locale, 'map.bossSuffix') : ''}`;
+    const header = `[${panelIdx + 1}] ${range}${hasBoss ? ui(locale, 'map.bossSuffix') : ''}`;
     area.s.put(px + 1, area.y, truncate(header, Math.max(4, maxX - px - 1)), { fg: k === 0 ? C.gold : C.dim, bold: k === 0 }, maxX);
 
     let line = 1;
@@ -1013,9 +1143,19 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
 
   area.row = blockH;
   if (chunks.length > 1) area.line(ui(locale, 'map.orderHint'), { fg: C.dim });
-  for (const ln of wrapText(ui(locale, 'map.legend'), area.w)) area.line(ln, { fg: C.dim });
+  for (const ln of wrapText(legendText, area.w)) area.line(ln, { fg: C.dim });
   area.skip(1);
   paintMapChoices(area, choices, rowMap, locale);
+  if (pages > 1) {
+    area.row = Math.max(area.row, area.h - 1);
+    drawPagerFooter(
+      area,
+      locale,
+      ui(locale, 'pager.pageOnly', { page: page + 1, pages }),
+      { kind: 'page', delta: -1 },
+      { kind: 'page', delta: 1 },
+    );
+  }
 }
 
 /** Rows a styled segment list occupies when emitted through `Area.segs` at width `w`. */
@@ -1342,7 +1482,7 @@ function paintMain(area: Area, view: EngineView, step: Step): void {
       paintCombat(area, view, step);
       break;
     case 'map_select':
-      paintMap(area, step, locale);
+      paintMap(area, step, locale, view);
       break;
     case 'card_reward':
       paintCardReward(area, view, step, locale);
@@ -1388,11 +1528,32 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
 
   if (overlay.kind === 'help') {
     titleOut.title = ui(locale, 'over.helpTitle');
-    const lines = ui(locale, 'help.lines').split('\n');
-    for (const ln of lines) {
+    const wrapped: { text: string; hdr: boolean }[] = [];
+    for (const ln of ui(locale, 'help.lines').split('\n')) {
       const isHeader = ln.length > 0 && !ln.startsWith(' ');
-      area.line(ln, isHeader ? { fg: C.gold, bold: true } : { fg: C.fg });
+      if (!ln.trim()) {
+        wrapped.push({ text: '', hdr: false });
+        continue;
+      }
+      for (const part of wrapText(ln, area.w)) wrapped.push({ text: part, hdr: isHeader });
     }
+    const pageH = Math.max(1, h - 1);
+    const pages = Math.max(1, Math.ceil(wrapped.length / pageH));
+    const page = Math.min(Math.max(0, overlay.page), pages - 1);
+    overlay.page = page;
+    overlay.pages = pages;
+    for (const ln of wrapped.slice(page * pageH, (page + 1) * pageH)) {
+      area.line(ln.text, ln.hdr ? { fg: C.gold, bold: true } : { fg: C.fg });
+    }
+    area.row = h - 1;
+    drawPagerFooter(
+      area,
+      locale,
+      ui(locale, 'pager.pageOnly', { page: page + 1, pages }),
+      pages > 1 ? { kind: 'page', delta: -1 } : undefined,
+      pages > 1 ? { kind: 'page', delta: 1 } : undefined,
+      { kind: 'closeOverlay' },
+    );
     return;
   }
 
@@ -1404,6 +1565,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
       for (const ln of wrapText(entry.text, area.w)) lines.push({ text: ln, st });
     }
     if (lines.length === 0) {
+      overlay.pages = 1;
       area.line(ui(locale, 'log.empty'), { fg: C.dim });
       return;
     }
@@ -1411,6 +1573,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     const pages = Math.max(1, Math.ceil(lines.length / pageH));
     const page = Math.min(Math.max(0, overlay.page), pages - 1);
     overlay.page = page;
+    overlay.pages = pages;
     for (const ln of lines.slice(page * pageH, (page + 1) * pageH)) area.line(ln.text, ln.st);
     area.row = h - 1;
     drawPagerFooter(
@@ -1427,6 +1590,32 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
   if (overlay.kind === 'deck') {
     const deck: any[] = st.player?.deck ?? [];
     titleOut.title = ui(locale, 'over.deckTitle', { n: deck.length });
+    if (area.w < 64 && deck.length > 0) {
+      // Narrow screens: full card details (wrapped) with whole-card pages.
+      const heights = deck.map((c, i) => cardDetailHeight(c, locale, area.w, i + 1));
+      const avail = Math.max(1, h - 1);
+      let pages = paginateByRows(heights, avail);
+      if (pages.length > 1) pages = paginateByRows(heights, Math.max(1, avail - 1));
+      const totalPages = Math.max(1, pages.length);
+      const page = Math.min(Math.max(0, overlay.page), totalPages - 1);
+      overlay.page = page;
+      overlay.pages = totalPages;
+      const indices = pages[page] ?? [];
+      for (const idx of indices) {
+        cardDetail(area, deck[idx], locale, { number: idx + 1 });
+        area.skip(1);
+      }
+      area.row = h - 1;
+      drawPagerFooter(
+        area,
+        locale,
+        ui(locale, 'over.page', { page: page + 1, pages: totalPages }),
+        totalPages > 1 ? { kind: 'page', delta: -1 } : undefined,
+        totalPages > 1 ? { kind: 'page', delta: 1 } : undefined,
+        { kind: 'closeOverlay' },
+      );
+      return;
+    }
     const lines: { segs: Seg[] }[] = [];
     for (let i = 0; i < deck.length; i++) {
       const c = deck[i];
@@ -1439,6 +1628,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     const pages = Math.max(1, Math.ceil(lines.length / pageH));
     const page = Math.min(Math.max(0, overlay.page), pages - 1);
     overlay.page = page;
+    overlay.pages = pages;
     const slice = lines.slice(page * pageH, (page + 1) * pageH);
     for (const ln of slice) {
       // single-line truncate per entry
@@ -1475,6 +1665,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
   const pages = Math.max(1, Math.ceil(wrapped.length / pageH));
   const page = Math.min(Math.max(0, overlay.page), pages - 1);
   overlay.page = page;
+  overlay.pages = pages;
   for (const ln of wrapped.slice(page * pageH, (page + 1) * pageH)) {
     area.line(ln, { fg: C.fg });
   }
@@ -1508,12 +1699,14 @@ function paintSetup(area: Area, view: EngineView): void {
     ] as const;
     const [id, key] = names[i];
     const selected = view.setup.character.toLowerCase() === id.toLowerCase();
+    const compactGap = area.w < 64;
     const y0 = area.row;
     area.segs([
       { text: ` ${i + 1}. `, st: { fg: selected ? C.gold : C.muted, bold: selected } },
       { text: `${selected ? '▸ ' : '  '}${ui(locale, key)}`, st: { fg: selected ? C.gold : C.fg, bold: selected } },
       { text: `  (${id})`, st: { fg: C.dim } },
     ]);
+    if (compactGap) area.skip(1);
     area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
   }
   area.skip(1);
@@ -1576,9 +1769,9 @@ function hintFor(view: EngineView): string {
   const s: EngineState = step.state ?? {};
   switch (step.decision) {
     case 'combat_play':
-      return ui(locale, 'combat.hint');
+      return ui(locale, 'combat.hint') + (view.listPages > 1 ? ui(locale, 'pager.inline') : '');
     case 'map_select':
-      return ui(locale, 'map.hint');
+      return ui(locale, 'map.hint') + (view.listPages > 1 ? ui(locale, 'pager.inline') : '');
     case 'card_reward':
       return ui(locale, 'reward.hint', { skip: s.can_skip === false ? '' : ui(locale, 'reward.skipAllowed') }) + (view.listPages > 1 ? ui(locale, 'pager.inline') : '');
     case 'event_choice':
@@ -1606,7 +1799,7 @@ function hintFor(view: EngineView): string {
 // ---------------------------------------------------------------------------
 
 export function renderEngineFrame(view: EngineView, cols: number, rows: number): Screen {
-  const s = new Screen(Math.max(40, cols), Math.max(16, rows));
+  const s = new Screen(Math.max(40, cols), Math.max(12, rows));
   s.clear({ fg: C.fg, bg: C.black });
   const msgY = s.rows - 2;
   const inputY = s.rows - 1;

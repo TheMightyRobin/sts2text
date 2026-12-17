@@ -22,6 +22,8 @@ export interface SetupState {
 export interface OverlayState {
   kind: OverlayKind;
   page: number;
+  /** Total pages of the overlay, filled in by the renderer. */
+  pages?: number;
 }
 
 /** Action triggered by clicking a rendered hit region (mouse / tap). */
