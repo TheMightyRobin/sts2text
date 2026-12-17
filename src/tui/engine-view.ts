@@ -1,0 +1,40 @@
+import type { Step } from '../engine/client';
+import type { Locale } from './engine-text';
+
+export type OverlayKind = 'help' | 'deck' | 'relics';
+
+export type EnginePending =
+  | { kind: 'target'; cardIndex: number }
+  | { kind: 'potionTarget'; slot: number };
+
+export interface SetupState {
+  character: string;
+  seed: string;
+  ascension: number;
+}
+
+export interface OverlayState {
+  kind: OverlayKind;
+  page: number;
+}
+
+export interface EngineView {
+  phase: 'loading' | 'error' | 'setup' | 'run';
+  fatalError: string;
+  locale: Locale;
+  setup: SetupState;
+  step: Step | null;
+  input: string;
+  /** 1-based cursor column / row for xterm after painting. */
+  cursorX: number;
+  cursorY: number;
+  message: string;
+  tone: '' | 'info' | 'error' | 'success';
+  /** Short persistent notice shown next to the room title (e.g. chest reveal). */
+  notice: string;
+  overlay: OverlayState | null;
+  pending: EnginePending | null;
+}
+
+/** Loosely-typed live state payload (engine JSON). */
+export type EngineState = Record<string, any>;

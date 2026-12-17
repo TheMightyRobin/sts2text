@@ -1,0 +1,337 @@
+/**
+ * Terminal-UI strings (English + Simplified Chinese) for the WASM-engine client.
+ * Game text itself comes from the engine (`lang: "zh" | "en"`); this file only
+ * covers the chrome we draw around it.
+ */
+
+export type Locale = 'zh' | 'en';
+
+const DICT: Record<string, [zh: string, en: string] | string> = {
+  'app.title': ['杀戮尖塔2 · 文字版', 'Slay the Spire 2 · Text Edition'],
+  'boot.loading': ['正在加载引擎（WASM）…', 'Loading engine (WASM)…'],
+  'boot.failed': ['引擎加载失败：{msg}', 'Engine failed to load: {msg}'],
+
+  'setup.title': ['新的征程', 'New Run'],
+  'setup.character': ['角色', 'Character'],
+  'setup.seed': ['种子', 'Seed'],
+  'setup.ascension': ['进阶', 'Ascension'],
+  'setup.start': ['按 Enter 或输入 start 开始', 'Press Enter or type start to begin'],
+  'setup.hint': ['切换角色：1-5 或 char <名字> · 改种子：seed <文本> · 进阶：asc <0-20> · 帮助：help', 'Character: 1-5 or char <name> · Seed: seed <text> · Ascension: asc <0-20> · Help: help'],
+  'setup.started': ['冒险开始：{character} · 种子 {seed} · 进阶 {asc}', 'Run started: {character} · seed {seed} · asc {asc}'],
+
+  'char.ironclad': ['铁甲战士', 'Ironclad'],
+  'char.silent': ['静默猎手', 'Silent'],
+  'char.defect': ['故障机器人', 'Defect'],
+  'char.regent': ['储君', 'Regent'],
+  'char.necro': ['亡灵契约师', 'Necrobinder'],
+
+  'room.combat': ['战斗', 'Combat'],
+  'room.map': ['地图', 'Map'],
+  'room.reward': ['胜利！奖励', 'Victory! Rewards'],
+  'room.event': ['事件', 'Event'],
+  'room.rest': ['篝火', 'Rest Site'],
+  'room.shop': ['商店', 'Merchant'],
+  'room.cardSelect': ['选择卡牌', 'Choose Cards'],
+  'room.bundle': ['选择卡包', 'Choose a Pack'],
+  'room.rewards': ['宝箱', 'Chest'],
+  'room.gameOver': ['游戏结束', 'Game Over'],
+  'room.victory': ['胜利', 'Victory'],
+  'room.pick': ['选牌', 'Pick'],
+  'room.over': ['结局', 'Result'],
+  'over.titleWin': ['胜利！', 'Victory!'],
+  'over.titleLose': ['你倒下了……', 'You have fallen…'],
+  'bundle.prompt': ['选择一包卡牌', 'Choose a pack'],
+  'room.relicReward': ['遗物', 'Relic'],
+  'room.bossRelic': ['首领遗物', 'Boss Relic'],
+
+  'floor.label': ['第 {floor} 层 · {act}', 'Floor {floor} · {act}'],
+  'combat.round': ['第 {round} 回合', 'Turn {round}'],
+  'combat.enemies': ['敌人', 'Enemies'],
+  'combat.you': ['你', 'You'],
+  'combat.piles': ['抽牌堆 {draw} · 弃牌堆 {discard} · 消耗堆 {exhaust}', 'Draw {draw} · Discard {discard} · Exhaust {exhaust}'],
+  'combat.hand': ['手牌', 'Hand'],
+  'combat.block': ['格挡', 'Block'],
+  'combat.unplayable': ['不可用', 'unplayable'],
+  'combat.cannotAfford': ['费用不足', 'not enough energy'],
+  'combat.targetPrompt': ['选择目标：{targets}（输入 0 或 esc 取消）', 'Choose a target: {targets} (0 or esc to cancel)'],
+  'combat.potionTargetPrompt': ['选择药水目标：{targets}（输入 0 或 esc 取消）', 'Choose a potion target: {targets} (0 or esc to cancel)'],
+  'combat.hint': ['出牌：编号 · 结束回合：end · 药水：use N · 查看：deck / relics · help', 'Play: number · End turn: end · Potion: use N · View: deck / relics · help'],
+  'combat.hintTarget': ['选择敌人目标编号 · 0 取消', 'Pick an enemy number · 0 to cancel'],
+
+  'map.choose': ['选择前进的道路', 'Choose your path'],
+  'map.hint': ['输入编号选择路径 · deck / relics · help', 'Type a number to pick a path · deck / relics · help'],
+  'reward.hint': ['输入编号选择卡牌{skip} · deck · help', 'Type a number to take a card{skip} · deck · help'],
+  'reward.skipAllowed': [' · skip 跳过', ' · skip to skip'],
+  'reward.subtitle': ['选择一张牌加入你的牌组', 'Choose a card to add to your deck'],
+  'event.hint': ['输入编号选择选项 · deck / relics · help', 'Type a number to choose · deck / relics · help'],
+  'rest.hint': ['输入编号选择 · deck / relics · help', 'Type a number to choose · deck / relics · help'],
+  'shop.hint': ['buy N 购买 · remove 移除卡牌 · leave 离开 · help', 'buy N to purchase · remove to remove a card · leave · help'],
+  'cardSelect.hint': ['输入编号选择卡牌{skip} · help', 'Type a number to pick a card{skip} · help'],
+  'cardSelect.skip': [' · skip 跳过', ' · skip to skip'],
+  'cardSelect.pickMany': ['需选 {min}-{max} 张', 'Pick {min}-{max} cards'],
+  'bundle.hint': ['输入编号选择卡包 · help', 'Type a number to choose a pack · help'],
+  'gameOver.hint': ['Enter 或 new 开始新的一局 · deck · help', 'Enter or new for a new run · deck · help'],
+  'generic.hint': ['输入编号选择 · help', 'Type a number to choose · help'],
+
+  'ctx.upgrade': ['选择一张牌升级', 'Choose a card to upgrade'],
+  'ctx.remove': ['选择一张牌移除', 'Choose a card to remove'],
+  'ctx.transform': ['选择一张牌变化', 'Choose a card to transform'],
+  'ctx.enchant': ['选择一张牌附魔', 'Choose a card to enchant'],
+  'ctx.grant': ['选择要加入牌组的牌', 'Choose cards to add'],
+  'ctx.discard_from_hand': ['选择手牌丢弃', 'Choose cards to discard'],
+  'ctx.exhaust_from_hand': ['选择手牌消耗', 'Choose cards to exhaust'],
+  'ctx.add_from_discard_to_hand': ['选择弃牌堆中的牌拿回手牌', 'Choose cards to return from discard'],
+  'ctx.add_from_draw_to_hand': ['选择抽牌堆中的牌加入手牌', 'Choose cards from your draw pile'],
+  'ctx.put_back': ['选择要放回的牌', 'Choose cards to put back'],
+  'ctx.upgrade_in_hand': ['选择手牌中的牌升级', 'Choose a card in hand to upgrade'],
+
+  'label.upgraded': ['已升级', 'upgraded'],
+  'label.sold': ['已售出', 'sold'],
+  'label.unaffordable': ['金币不足', 'too expensive'],
+  'label.sale': ['特价', 'sale'],
+  'label.locked': ['不可选', 'locked'],
+  'label.cost': ['{n}费', '{n} energy'],
+  'label.price': ['{n}金', '{n}g'],
+  'shop.remove': ['移除一张牌：{n}金（输入 remove）', 'Card removal: {n}g (type remove)'],
+  'shop.leave': ['离开商店：leave', 'Leave shop: leave'],
+  'shop.gold': ['金币：{gold}', 'Gold: {gold}'],
+
+  'rest.subtitle': ['在火边休整：恢复生命，或锻造升级一张牌。', 'Rest by the fire: heal up, or smith (upgrade) a card.'],
+  'rest.hp': ['当前生命：{hp}/{max}', 'HP: {hp}/{max}'],
+  'reward.goldLine': ['当前金币：{gold}', 'Gold: {gold}'],
+
+  'over.deckTitle': ['牌组（{n} 张）', 'Deck ({n} cards)'],
+  'over.relicsTitle': ['遗物（{n} 件）', 'Relics ({n})'],
+  'over.potionsTitle': ['药水', 'Potions'],
+  'over.helpTitle': ['帮助', 'Help'],
+  'over.page': ['第 {page}/{pages} 页 · n 下一页 · p 上一页 · Enter/esc 返回', 'Page {page}/{pages} · n next · p prev · Enter/esc close'],
+
+  'msg.unknownCommand': ['未知命令：{cmd}（输入 help 查看帮助）', 'Unknown command: {cmd} (type help)'],
+  'msg.outOfRange': ['编号超出范围', 'Number out of range'],
+  'msg.disabled': ['该选项当前不可用', 'That option is not available'],
+  'msg.noTarget': ['没有可选目标', 'No target available'],
+  'msg.noMoreCards': ['这里没有可选的牌', 'Nothing to pick here'],
+  'msg.cardUnavailable': ['这张牌现在无法打出', 'That card cannot be played now'],
+  'msg.engineError': ['引擎拒绝：{msg}', 'Engine rejected: {msg}'],
+  'msg.unknownChar': ['未知角色：{name}', 'Unknown character: {name}'],
+  'msg.noPotion': ['没有这瓶药水', 'No such potion'],
+  'msg.needTarget': ['需要选择一个目标', 'This needs a target'],
+  'msg.pressEsc': ['输入编号选择目标，或 0 / esc 取消', 'Type a target number, or 0 / esc to cancel'],
+  'msg.cancelled': ['已取消', 'Cancelled'],
+  'msg.saved': ['已保存', 'Saved'],
+  'msg.langChanged': ['界面语言：{lang}', 'Language: {lang}'],
+  'msg.restored': ['已读取上次的进度', 'Resumed from your last run'],
+  'msg.newRun': ['输入 new 开始新的一局', 'Type new to start a fresh run'],
+  'msg.shopRemoval': ['选择一张牌移除', 'Choose a card to remove'],
+  'msg.roomRevealGold': ['宝箱：+{gold} 金币', 'Chest: +{gold} gold'],
+  'msg.roomRevealRelic': ['宝箱：+{gold} 金币，获得遗物「{relic}」', 'Chest: +{gold} gold, found {relic}'],
+  'msg.roomRevealEmpty': ['宝箱：+{gold} 金币（空空如也）', 'Chest: +{gold} gold (nothing else inside)'],
+
+  'intent.unknown': ['未知', 'Unknown'],
+
+  'help.lines': [
+    '通用命令',
+    '  help / ?          显示本帮助',
+    '  deck / d          查看牌组',
+    '  relics / r        查看遗物',
+    '  lang zh|en        切换界面与游戏语言',
+    '  new / enter(结束) 开始新的一局',
+    '  Esc               取消待选目标 / 关闭面板',
+    '',
+    '战斗',
+    '  1-9 / 10          打出手牌（需要目标时再输入敌人编号）',
+    '  end / e           结束回合',
+    '  use N [目标]      使用第 N 瓶药水',
+    '',
+    '地图 / 事件 / 篝火 / 奖励',
+    '  1-N               选择对应编号的选项或卡牌',
+    '  skip              跳过（奖励或选牌界面可用时）',
+    '',
+    '商店',
+    '  buy N             购买列表中第 N 项',
+    '  remove            使用移除卡牌服务',
+    '  leave             离开商店',
+    '',
+    '进度会自动保存到浏览器，刷新页面可继续。',
+  ].join('\n'),
+};
+
+export function ui(locale: Locale, key: string, params: Record<string, string | number> = {}): string {
+  const pair = DICT[key];
+  const raw = pair ? (Array.isArray(pair) ? pair[locale === 'en' ? 1 : 0] : pair) : key;
+  return raw.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
+}
+
+export interface CharacterChoice {
+  /** Value sent to the engine (`live/start`). */
+  id: string;
+  /** UI string key. */
+  labelKey: string;
+}
+
+export const CHARACTERS: CharacterChoice[] = [
+  { id: 'Ironclad', labelKey: 'char.ironclad' },
+  { id: 'Silent', labelKey: 'char.silent' },
+  { id: 'Defect', labelKey: 'char.defect' },
+  { id: 'Regent', labelKey: 'char.regent' },
+  { id: 'Necrobinder', labelKey: 'char.necro' },
+];
+
+export const CHARACTER_ALIASES: Record<string, string> = {
+  ironclad: 'Ironclad',
+  warrior: 'Ironclad',
+  silent: 'Silent',
+  defect: 'Defect',
+  regent: 'Regent',
+  necrobinder: 'Necrobinder',
+};
+
+/** Map an engine character id/name to a short localized display name. */
+export function characterLabel(locale: Locale, id: string): string {
+  const found = CHARACTERS.find((c) => c.id.toLowerCase() === String(id).toLowerCase());
+  return found ? ui(locale, found.labelKey) : String(id);
+}
+
+const CARD_TYPE_GLYPH: Record<string, string> = {
+  Attack: '⚔',
+  Skill: '✦',
+  Power: '✧',
+  Status: '◇',
+  Curse: '☠',
+};
+
+const CARD_TYPE_FALLBACK: [zh: string, en: string] = ['卡牌', 'Card'];
+const TYPE_NAMES: Record<string, [zh: string, en: string]> = {
+  Attack: ['攻击', 'Attack'],
+  Skill: ['技能', 'Skill'],
+  Power: ['能力', 'Power'],
+  Status: ['状态', 'Status'],
+  Curse: ['诅咒', 'Curse'],
+  Quest: ['任务', 'Quest'],
+};
+
+const RARITY_NAMES: Record<string, [zh: string, en: string]> = {
+  Basic: ['基础', 'Basic'],
+  Common: ['普通', 'Common'],
+  Uncommon: ['罕见', 'Uncommon'],
+  Rare: ['稀有', 'Rare'],
+  Special: ['特殊', 'Special'],
+  Curse: ['诅咒', 'Curse'],
+  Status: ['状态', 'Status'],
+  Event: ['事件', 'Event'],
+  Quest: ['任务', 'Quest'],
+};
+
+export function cardGlyph(type: unknown): string {
+  return CARD_TYPE_GLYPH[String(type)] ?? '•';
+}
+
+export function cardTypeName(card: Record<string, any>, locale: Locale): string {
+  if (typeof card.type_name === 'string' && card.type_name) return card.type_name;
+  const t = TYPE_NAMES[String(card.type)];
+  if (t) return t[locale === 'en' ? 1 : 0];
+  return CARD_TYPE_FALLBACK[locale === 'en' ? 1 : 0];
+}
+
+export function rarityName(card: Record<string, any>, locale: Locale): string {
+  if (typeof card.rarity_name === 'string' && card.rarity_name) return card.rarity_name;
+  const r = RARITY_NAMES[String(card.rarity)];
+  return r ? r[locale === 'en' ? 1 : 0] : '';
+}
+
+export function cardCost(card: Record<string, any>): string {
+  const v = card.cost;
+  if (v === undefined || v === null || v === '') return '?';
+  return String(v);
+}
+
+export function cardTitle(card: Record<string, any>): string {
+  const name = card.name ?? card.id ?? '?';
+  return card.upgraded ? `${name}+` : name;
+}
+
+const INTENT_NAMES: Record<string, [zh: string, en: string]> = {
+  attack: ['攻击', 'Attack'],
+  attackbuff: ['攻击并强化', 'Attack & Buff'],
+  attackdebuff: ['攻击并削弱', 'Attack & Debuff'],
+  attackdefend: ['攻击并防御', 'Attack & Defend'],
+  defend: ['防御', 'Defend'],
+  buff: ['强化', 'Buff'],
+  debuff: ['削弱', 'Debuff'],
+  strongdebuff: ['强力削弱', 'Strong Debuff'],
+  status: ['状态', 'Status'],
+  sleep: ['睡眠', 'Sleep'],
+  stun: ['眩晕', 'Stun'],
+  heal: ['治疗', 'Heal'],
+  summon: ['召唤', 'Summon'],
+  escape: ['逃跑', 'Escape'],
+  unknown: ['未知', 'Unknown'],
+};
+
+export interface IntentLike {
+  type?: string;
+  damage?: number;
+  hits?: number;
+  display_name?: string;
+  description?: string;
+}
+
+export function intentText(intent: IntentLike, locale: Locale): string {
+  const rawType = String(intent.type ?? '').toLowerCase();
+  const name = intent.display_name ?? INTENT_NAMES[rawType]?.[locale === 'en' ? 1 : 0] ?? intent.type ?? ui(locale, 'intent.unknown');
+  const dmg = typeof intent.damage === 'number' ? intent.damage : undefined;
+  if (dmg !== undefined) {
+    const hits = typeof intent.hits === 'number' && intent.hits > 1 ? intent.hits : 1;
+    return `${name} ${dmg}${hits > 1 ? `×${hits}` : ''}`;
+  }
+  return String(name);
+}
+
+export interface PowerLike {
+  name?: string;
+  display_name?: string;
+  amount?: number;
+  description?: string;
+}
+
+export function powerListText(powers: PowerLike[] | undefined, locale: Locale): string {
+  if (!powers || powers.length === 0) return '';
+  return powers
+    .filter((p) => p && (p.amount === undefined || p.amount !== 0 || p.name))
+    .map((p) => {
+      const n = p.display_name ?? p.name ?? '';
+      if (p.amount === undefined || p.amount === null || p.amount === 0) return n;
+      return `${n} ${p.amount}`;
+    })
+    .join(' · ');
+}
+
+export function mapTypeName(type: string | null | undefined, locale: Locale): string {
+  const t = String(type ?? '').toLowerCase();
+  const names: Record<string, [zh: string, en: string]> = {
+    monster: ['敌人', 'Enemy'],
+    elite: ['精英', 'Elite'],
+    boss: ['首领', 'Boss'],
+    restsit: ['休息处', 'Rest Site'],
+    restsite: ['休息处', 'Rest Site'],
+    shop: ['商店', 'Shop'],
+    merchant: ['商店', 'Merchant'],
+    treasure: ['宝箱', 'Treasure'],
+    event: ['事件', 'Event'],
+    ancient: ['先古', 'Ancient'],
+    unknown: ['未知', 'Unknown'],
+  };
+  const pair = names[t];
+  return pair ? pair[locale === 'en' ? 1 : 0] : String(type ?? '');
+}
+
+/** Turn an unresolved loc key (`FOO_BAR.title`) into something readable. */
+export function prettyLocKey(raw: string): string {
+  const cleaned = raw.replace(/\.(title|description)$/i, '').replace(/_/g, ' ');
+  return cleaned.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+}
+
+/** True when a title still looks like an engine loc key we should prettify. */
+export function looksLikeLocKey(s: string): boolean {
+  return /^[A-Z0-9_]+\.(title|description)$/.test(s) || /^[A-Z][A-Z0-9_]{2,}$/.test(s);
+}

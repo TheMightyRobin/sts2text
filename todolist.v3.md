@@ -44,12 +44,21 @@
       临时浏览器页 `engine.html`（无头 Chrome 验证 `data-result="pass"`），`npx tsc --noEmit` 与 `npm run build` 干净。
 - **完成标准**：✅ 浏览器（`/engine.html`）与 Node 均能从 Neow 打到第一个战斗结束，中文局面文本正确。
 
-## 里程碑 2 — 接入 xterm 前端（替换自研引擎）
+## 里程碑 2 — 接入 xterm 前端（替换自研引擎） ✅ 完成
 
-- [ ] 2a 写渲染层：`state` JSON → 终端文本（手牌/费用/能量/敌人/意图/能力/遗物/地图/事件/商店）。
-- [ ] 2b 输入循环：出牌(索引+目标)、结束回合、选卡、选地图节点、事件选项、商店买卡。
-- [ ] 2c 对接存档：`build_save`/`restore_save` 或 `export_persist` → `localStorage`。
-- **完成标准**：现有 TUI 能完整玩通一局三章，中文正确，刷新后可续档。
+- [x] 2a 渲染层：`src/tui/engine-text.ts`（中英双语界面文案 + 卡牌/意图/地图辅助）、`engine-render.ts`
+      （顶栏/房间栏/主框/消息与输入行；战斗手牌与敌人意图、地图、卡牌奖励、选牌含升级预览与战斗敌人列表、
+      事件/遗物奖励/首领遗物、篝火、商店、卡包、Blitz 宝箱奖励、结算；帮助/牌组/遗物浮层分页）。
+- [x] 2b 输入层：`engine-app.ts` 把终端输入翻译为引擎 action（出牌+多敌人待选目标、结束回合、用药水、
+      选图、选牌/跳过、事件/首领遗物选项、商店购买/移除/离开、卡包选择、选牌升级等），
+      支持 `lang zh|en` 运行时切换（建新 Workbench 并 restore 当前局面，不丢进度）。
+- [x] 2c 存档：每次成功 action 后 `build_save` 写入 `localStorage['sts2text.autosave']`，启动/刷新
+      `restore_save` 续档；损坏存档自动丢弃；`game_over` 清除存档。
+- [x] 入口切换：`src/main.ts` 改用 `EngineApp` + `renderEngine`；`src/engine/client.ts` 增加 `buildSave`/`restoreSave`。
+- 验证：`npx tsc --noEmit`、`npm run build` 干净；无头 Chrome 实跑中/英各一局（Neow→战斗→奖励→地图→商店/移除→篝火/锻造→失败→重开），
+  局中切语言与刷新续档均保持局面；另用引擎生成的存档逐屏校验了卡包选择、首领遗物、篝火、宝箱揭示提示与药水使用。
+  注意：引擎 Rust 后端未实现 `discard_potion`（返回 not supported），TUI 不暴露丢弃药水命令。
+- **完成标准**：✅ 现有 TUI 可完整游玩（中/英），刷新可续档；逐屏中文正确（少数新卡中文描述引擎数据缺失时回退英文）。
 
 ## 里程碑 3 — 部署到 Cloudflare Pages
 

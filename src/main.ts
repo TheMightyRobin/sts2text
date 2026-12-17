@@ -2,16 +2,8 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './style.css';
-import './game/content';
-import { initLocale, setLocale } from './i18n';
-import { GameApp } from './tui/app';
-import { renderApp } from './tui/render';
-
-initLocale();
-{
-  const q = new URLSearchParams(location.search).get('lang');
-  if (q) setLocale(q);
-}
+import { EngineApp } from './tui/engine-app';
+import { renderEngine } from './tui/engine-render';
 
 const container = document.getElementById('terminal')!;
 const term = new Terminal({
@@ -36,23 +28,16 @@ const fit = new FitAddon();
 term.loadAddon(fit);
 term.open(container);
 
-const app = new GameApp(() => scheduleRender());
 let scheduled = false;
-/** When true (screenshot / automation mode), paint synchronously instead of via rAF. */
-let syncRender = false;
 
 function paint(): void {
   if (term.cols < 40 || term.rows < 16) return;
-  const frame = renderApp(app.state, term.cols, term.rows);
+  const frame = renderEngine(app.view, term.cols, term.rows);
   // re-show the cursor at the computed input position
-  term.write(frame + `\x1b[${app.state.cursorY};${app.state.cursorX}H\x1b[?25h`);
+  term.write(frame + `\x1b[${app.view.cursorY};${app.view.cursorX}H\x1b[?25h`);
 }
 
 function scheduleRender(): void {
-  if (syncRender) {
-    paint();
-    return;
-  }
   if (scheduled) return;
   scheduled = true;
   requestAnimationFrame(() => {
@@ -61,13 +46,15 @@ function scheduleRender(): void {
   });
 }
 
+const app = new EngineApp(() => scheduleRender());
+// Debug / automation hook (used by local smoke scripts; harmless in production).
+(window as unknown as { __sts2app?: EngineApp }).__sts2app = app;
+
 term.onData((data) => {
-  // Everything typed (including control keys) goes to the game shell.
   app.onData(data);
 });
 
 term.onKey((e) => {
-  // Prevent browser/xterm behaviours the game does not use.
   if (e.domEvent.key === 'PageUp' || e.domEvent.key === 'PageDown' || e.domEvent.key === 'Tab') {
     e.domEvent.preventDefault();
   }
@@ -86,29 +73,15 @@ const ro = new ResizeObserver(() => relayout());
 ro.observe(container);
 window.addEventListener('resize', relayout);
 
-// initial paint once layout settles
+// Paint the loading screen immediately, then boot the WASM engine.
 requestAnimationFrame(() => {
   relayout();
   term.focus();
+  paint();
 });
 
-// Optional automation / screenshot hook: `?demo=map|setup|combat|zh|zhcombat` replays a few commands.
-const demo = new URLSearchParams(location.search).get('demo');
-if (demo) {
-  const steps: Record<string, string[]> = {
-    setup: ['\r'],
-    map: ['\r', 'seed DEMO\r', 'start\r'],
-    combat: ['\r', 'seed DEMO\r', 'start\r', '1\r'],
-    zh: ['lang zh-CN\r'],
-    zhcombat: ['lang zh-CN\r', '\r', 'seed DEMO\r', 'start\r', '1\r'],
-  };
-  setTimeout(async () => {
-    syncRender = true;
-    relayout();
-    for (const k of steps[demo] ?? []) {
-      for (const ch of k) app.onData(ch);
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    paint();
-  }, 300);
-}
+void app.init().then(() => {
+  relayout();
+  paint();
+  term.focus();
+});

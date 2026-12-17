@@ -66,12 +66,20 @@ function describeError(status: number, body: unknown): string {
   return typeof body === 'string' ? body : `engine request failed (${status})`;
 }
 
+let initPromise: Promise<void> | null = null;
+
+/** Make sure the WASM module is instantiated (once per page). */
+function ensureInit(): Promise<void> {
+  initPromise ??= init({ module_or_path: engineResponse(wasmUrl) }).then(() => undefined);
+  return initPromise;
+}
+
 export class Sts2Engine {
   private constructor(private readonly wb: Workbench) {}
 
-  /** Load the WASM module and construct the Chinese-language workbench. */
+  /** Load the WASM module and construct a workbench with the given display language. */
   static async load(lang = 'zh'): Promise<Sts2Engine> {
-    await init({ module_or_path: engineResponse(wasmUrl) });
+    await ensureInit();
     return new Sts2Engine(new Workbench(JSON.stringify({ lang })));
   }
 
@@ -102,6 +110,25 @@ export class Sts2Engine {
   /** Apply an action to the live run. Engine-side rule rejections land in `error`. */
   action(action: string, args: Record<string, unknown> = {}): ActionReply {
     return this.call<ActionReply>('POST', '/api/live/action', { action, args });
+  }
+
+  /** Build a save payload for the current live run (for localStorage). */
+  buildSave(name: string, savedAt: string): unknown {
+    const env = JSON.parse(this.wb.build_save(name, savedAt)) as Envelope<unknown>;
+    if (env.status >= 400) throw new EngineApiError(env.status, env.body);
+    return env.body;
+  }
+
+  /** Restore a save payload into this workbench; returns the live step. */
+  restoreSave(payload: unknown, now: string): Step {
+    const env = JSON.parse(this.wb.restore_save(JSON.stringify(payload), now)) as Envelope<Step>;
+    if (env.status >= 400) throw new EngineApiError(env.status, env.body);
+    return env.body;
+  }
+
+  /** Whether a live run is loaded in this workbench. */
+  hasLiveRun(): boolean {
+    return this.wb.has_live_run();
   }
 }
 
