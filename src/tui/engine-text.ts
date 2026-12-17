@@ -70,6 +70,7 @@ const DICT: Record<string, [zh: string, en: string] | string> = {
     '图例：⚔敌人 ☠精英 ♨篝火 $商店 ✦宝箱 ?未知 ◆先古 ♛首领 · 数字=可选 · [ ]=当前位置',
     'Legend: ⚔ enemy  ☠ elite  ♨ rest  $ shop  ✦ treasure  ? unknown  ◆ ancient  ♛ boss · number = option · [ ] = here',
   ],
+  'map.flowHorizontal': ['楼层从左到右', 'floors left to right'],
   'map.orderHint': ['分栏阅读：从左到右，栏内自下而上', 'Panels: left to right, bottom to top'],
   'map.range': ['第{from}–{to}层', 'Floors {from}–{to}'],
   'map.rangeFromStart': ['起始–第{to}层', 'Start–Floor {to}'],

@@ -509,11 +509,199 @@ function mapNodeStyle(type: unknown): { glyph: string; color: string } {
   }
 }
 
+type MapFloor = { row: number; nodes: MapNodeLike[] };
+
+function paintMapChoices(
+  area: Area,
+  choices: { col: number; row: number; label: string }[],
+  rowMap: Map<number, Map<number, MapNodeLike>>,
+  locale: Locale,
+): void {
+  for (let i = 0; i < choices.length; i++) {
+    const c = choices[i];
+    const node = rowMap.get(c.row)?.get(c.col);
+    const { glyph, color } = mapNodeStyle(node?.type);
+    const fallback = `${mapTypeName(node?.type, locale)} (${c.col},${c.row})`;
+    area.segs([
+      { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
+      { text: `${glyph} `, st: { fg: color, bold: true } },
+      { text: c.label || fallback, st: { fg: C.white, bold: true } },
+    ]);
+  }
+  if (choices.length === 0) area.line(ui(locale, 'map.noPath'), { fg: C.dim });
+}
+
 /**
- * Text map of the act: columns stay horizontally aligned (as in the game's
- * map), floors are stacked bottom-up, and the graph is split into side-by-side
- * panels when it is taller than the viewport. Selectable next nodes carry their
- * option number; the current node is bracketed; visited nodes are dimmed.
+ * Wide-terminal layout: the whole graph in one unbroken picture with floors
+ * running left-to-right (floor 0 on the left) and the 7 map columns stacked
+ * top-to-bottom. Fits in far less height than the vertical layout and uses the
+ * horizontal space instead of splitting the graph into disconnected panels.
+ * Returns false when the area is too small to show it in full.
+ */
+function paintMapHorizontal(
+  area: Area,
+  locale: Locale,
+  flat: MapFloor[],
+  maxCol: number,
+  choiceNo: Map<string, number>,
+  curCoord: { col: number; row: number } | null,
+  choices: { col: number; row: number; label: string }[],
+  rowMap: Map<number, Map<number, MapNodeLike>>,
+): boolean {
+  const floorCount = flat.length;
+  if (floorCount === 0) return false;
+  let spacing = 0;
+  if ((floorCount - 1) * 6 + 3 <= area.w) spacing = 6;
+  else if ((floorCount - 1) * 5 + 3 <= area.w) spacing = 5;
+  if (spacing === 0) return false;
+
+  const mapH = (maxCol + 1) * 2 - 1;
+  const labelH = 1;
+  const legendText = `${ui(locale, 'map.legend')} · ${ui(locale, 'map.flowHorizontal')}`;
+  const legendLines = wrapText(legendText, area.w);
+  const totalH = mapH + labelH + 1 + legendLines.length + 1 + choices.length;
+  if (totalH > area.remaining) return false;
+
+  const x0 = area.x + 1;
+  const y0 = area.y + area.row;
+  const xGlyph = (fi: number): number => x0 + fi * spacing;
+  const yCol = (col: number): number => y0 + col * 2;
+  const maxX = area.x + area.w;
+
+  // ---- connectors: right-angle routes between adjacent floors ----
+  // Each cell records the sides a line leaves through (N/E/S/W) so parallel
+  // and branching routes merge into proper box-drawing junctions. Straight
+  // hops stay a single horizontal line; upward/downward hops turn at a lane
+  // column in the gap between the two floor columns.
+  const N = 1, E = 2, S = 4, W = 8;
+  const marks = new Map<string, { dirs: number; hot: boolean }>();
+  const addDir = (x: number, y: number, bits: number, hot: boolean): void => {
+    if (x < area.x || x >= maxX) return;
+    const key = `${x},${y}`;
+    let mk = marks.get(key);
+    if (!mk) {
+      mk = { dirs: 0, hot: false };
+      marks.set(key, mk);
+    }
+    mk.dirs |= bits;
+    if (hot) mk.hot = true;
+  };
+  const rowToIndex = new Map<number, number>();
+  flat.forEach((fl, fi) => rowToIndex.set(fl.row, fi));
+
+  for (let fi = 0; fi < floorCount - 1; fi++) {
+    const fl = flat[fi]!;
+    const next = flat[fi + 1]!;
+    const nextCols = new Set(next.nodes.map((n) => n.col));
+    const x = xGlyph(fi);
+    const c0 = x + 2;
+    const lane = x + 3;
+    const cEnd = x + spacing - 1;
+    for (const node of fl.nodes) {
+      const c = node.col;
+      const y = yCol(c);
+      for (const child of node.children ?? []) {
+        const p = Number(child?.col);
+        const r = Number(child?.row);
+        if (!Number.isFinite(p) || !Number.isFinite(r)) continue;
+        if (rowToIndex.get(r) !== fi + 1 || !nextCols.has(p)) continue;
+        const hot = choiceNo.has(`${p},${r}`);
+        const y2 = yCol(p);
+        if (p === c) {
+          for (let cx = c0; cx <= cEnd; cx++) {
+            addDir(cx, y, (cx > c0 ? W : 0) | (cx < cEnd ? E : 0), hot);
+          }
+          continue;
+        }
+        // Stub from source to the lane.
+        addDir(c0, y, E, hot);
+        addDir(lane, y, W, hot);
+        // Vertical run along the lane between the two rows.
+        const step = y2 > y ? 1 : -1;
+        for (let cy = y; cy !== y2; cy += step) {
+          const nextY = cy + step;
+          addDir(lane, cy, step > 0 ? S : N, hot);
+          if (nextY === y2) {
+            addDir(lane, nextY, (step > 0 ? N : S) | E, hot);
+          } else {
+            addDir(lane, nextY, (step > 0 ? N : S) | (step > 0 ? S : N), hot);
+          }
+        }
+        // Target row: horizontal from the lane to the target token.
+        for (let cx = lane; cx <= cEnd; cx++) {
+          addDir(cx, y2, (cx > lane ? W : 0) | (cx < cEnd ? E : 0), hot);
+        }
+      }
+    }
+  }
+  const boxChar = (d: number): string => {
+    const n = (d & N) !== 0;
+    const e = (d & E) !== 0;
+    const s = (d & S) !== 0;
+    const w = (d & W) !== 0;
+    const count = Number(n) + Number(e) + Number(s) + Number(w);
+    if (count <= 1) return n || s ? '│' : '─';
+    if (n && s && e && w) return '┼';
+    if (n && s && e) return '├';
+    if (n && s && w) return '┤';
+    if (e && w && s) return '┬';
+    if (e && w && n) return '┴';
+    if (n && s) return '│';
+    if (e && w) return '─';
+    if (e && s) return '┌';
+    if (w && s) return '┐';
+    if (e && n) return '└';
+    return '┘';
+  };
+  for (const [key, mk] of marks) {
+    const comma = key.indexOf(',');
+    const mx = Number(key.slice(0, comma));
+    const my = Number(key.slice(comma + 1));
+    area.s.put(mx, my, boxChar(mk.dirs), mk.hot ? { fg: C.gold, bold: true } : { fg: C.muted }, maxX);
+  }
+
+  // ---- nodes ----
+  for (let fi = 0; fi < floorCount; fi++) {
+    const x = xGlyph(fi);
+    for (const n of flat[fi]!.nodes) {
+      const y = yCol(n.col);
+      const { glyph, color } = mapNodeStyle(n.type);
+      const isCur = n.current === true || (curCoord !== null && curCoord.col === n.col && curCoord.row === flat[fi]!.row);
+      const no = choiceNo.get(`${n.col},${flat[fi]!.row}`);
+      if (isCur) {
+        area.s.put(x - 1, y, `[${glyph}]`, { fg: C.green, bold: true }, maxX);
+      } else if (no !== undefined) {
+        area.s.put(x - 1, y, String(no), { fg: C.gold, bold: true, underline: true }, maxX);
+        area.s.put(x, y, glyph, { fg: color, bold: true, underline: true }, maxX);
+      } else {
+        area.s.put(x, y, glyph, n.visited ? { fg: C.muted } : { fg: color }, maxX);
+      }
+    }
+  }
+
+  // ---- floor numbers under each column ----
+  const labelY = y0 + mapH;
+  for (let fi = 0; fi < floorCount; fi++) {
+    const txt = String(flat[fi]!.row);
+    const lx = xGlyph(fi) - Math.floor((txt.length - 1) / 2);
+    area.s.put(lx, labelY, txt, { fg: C.dim }, maxX);
+  }
+
+  area.row += mapH + labelH;
+  area.skip(1);
+  for (const ln of legendLines) area.line(ln, { fg: C.dim });
+  area.skip(1);
+  paintMapChoices(area, choices, rowMap, locale);
+  return true;
+}
+
+/**
+ * Text map of the act. On wide areas the whole graph is drawn at once in a
+ * horizontal layout (floors left to right) so every connection stays visible.
+ * Narrow areas fall back to the original vertical map, stacked bottom-up and
+ * folded into side-by-side panels when taller than the viewport. Selectable
+ * next nodes carry their option number; the current node is bracketed; visited
+ * nodes are dimmed.
  */
 function paintMap(area: Area, step: Step, locale: Locale): void {
   const s: EngineState = step.state ?? {};
@@ -580,6 +768,8 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
   const totalRows = flat.length;
   let maxCol = 0;
   for (const r of flat) for (const n of r.nodes) maxCol = Math.max(maxCol, n.col);
+
+  if (paintMapHorizontal(area, locale, flat, maxCol, choiceNo, curCoord, choices, rowMap)) return;
 
   const panelW = (maxCol + 1) * 4 + 2;
   const gutter = 2;
@@ -681,18 +871,7 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
   if (chunks.length > 1) area.line(ui(locale, 'map.orderHint'), { fg: C.dim });
   for (const ln of wrapText(ui(locale, 'map.legend'), area.w)) area.line(ln, { fg: C.dim });
   area.skip(1);
-  for (let i = 0; i < choices.length; i++) {
-    const c = choices[i];
-    const node = rowMap.get(c.row)?.get(c.col);
-    const { glyph, color } = mapNodeStyle(node?.type);
-    const fallback = `${mapTypeName(node?.type, locale)} (${c.col},${c.row})`;
-    area.segs([
-      { text: `${i + 1}. `, st: { fg: C.gold, bold: true } },
-      { text: `${glyph} `, st: { fg: color, bold: true } },
-      { text: c.label || fallback, st: { fg: C.white, bold: true } },
-    ]);
-  }
-  if (choices.length === 0) area.line(ui(locale, 'map.noPath'), { fg: C.dim });
+  paintMapChoices(area, choices, rowMap, locale);
 }
 
 function paintCardReward(area: Area, step: Step, locale: Locale): void {
