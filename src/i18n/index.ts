@@ -147,6 +147,11 @@ export function t(key: string, params?: Record<string, string | number>): string
   return s;
 }
 
+/** Raw dictionary lookup for a specific locale (no English fallback); undefined when absent. */
+export function uiDictGet(locale: string, key: string): string | undefined {
+  return DICTS[locale]?.[key];
+}
+
 /** Whether a key has a real translation in the current locale (not just English fallback). */
 export function hasTranslation(key: string): boolean {
   return DICTS[current]?.[key] !== undefined;

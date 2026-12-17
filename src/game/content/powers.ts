@@ -1730,3 +1730,114 @@ registerPower({
     card.costOverrideCombat = c.rngs.combatEnergyCosts.nextInt(4);
   },
 });
+
+// ---------------------------------------------------------------------------
+// Event-card powers (Feeding Frenzy / Hello World / Rebound)
+// ---------------------------------------------------------------------------
+
+// FeedingFrenzyPower: temporary Strength that is lost at the end of the player's turn.
+registerPower({
+  id: 'feeding_frenzy',
+  type: 'Buff',
+  stack: 'counter',
+  async afterSideTurnEnd(c, p, _side, participants) {
+    if (!participants.includes(p.owner)) return;
+    c.removePower(p);
+    await Cmd.applyPower(c, p.owner, 'strength', -p.amount, p.owner, null);
+  },
+});
+
+// HelloWorldPower: at the start of each turn, add N random Common cards into your hand.
+registerPower({
+  id: 'hello_world',
+  type: 'Buff',
+  stack: 'counter',
+  async beforeHandDraw(c, p) {
+    for (let i = 0; i < p.amount; i++) {
+      const card = c.generateRandomCombatCard((d: any) => d.rarity === 'Common');
+      if (card) c.addGeneratedCardToHand(card);
+    }
+  },
+});
+
+// ReboundPower: the next card played that would go to the discard pile goes on top of the draw pile.
+registerPower({
+  id: 'rebound',
+  type: 'Buff',
+  stack: 'counter',
+  modifyPlayResultPile(c, p, _card, defaultPile) {
+    if (defaultPile !== 'discard') return null;
+    p.amount -= 1;
+    if (p.amount <= 0) c.removePower(p);
+    return 'draw';
+  },
+  async afterSideTurnEnd(c, p, _side, participants) {
+    if (participants.includes(p.owner)) c.removePower(p);
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Event powers (Tinker Time / Museum of Torture / Battleworn Dummy)
+// ---------------------------------------------------------------------------
+
+// StranglePower (Mad Science Choking rider): whenever the owner plays a card this turn,
+// the afflicted enemy loses N HP. Removed at the end of the enemy's turn.
+registerPower({
+  id: 'strangle',
+  type: 'Debuff',
+  stack: 'counter',
+  async afterCardPlayed(c, p, play) {
+    if (play?.player !== c.playerCreature) return;
+    if (!p.owner.alive) return;
+    await c.damage([p.owner], p.amount, VP.Unpowered, null, null);
+  },
+  async afterSideTurnEnd(c, p, side, participants) {
+    if (side === 'enemy' && participants.includes(p.owner)) c.removePower(p);
+  },
+});
+
+// CuriousPower (Mad Science Curious rider): Powers cost 1 less.
+registerPower({
+  id: 'curious',
+  type: 'Buff',
+  stack: 'counter',
+  modifyEnergyCost(c, p, card, cost) {
+    if (p.owner !== c.playerCreature || cost <= 0) return null;
+    if (getCardDef(card.defId).type !== 'Power') return null;
+    return Math.max(0, cost - p.amount);
+  },
+});
+
+// ImprovementPower (Mad Science Improvement rider): at the end of combat, upgrade N random cards.
+registerPower({
+  id: 'improvement',
+  type: 'Buff',
+  stack: 'counter',
+  async onCombatEnd(run, p) {
+    const candidates = run.player.deck.filter((c: CardInst) => !c.upgraded && !!getCardDef(c.defId).upgrade);
+    const rng = run.rngSet.combatCardSelection;
+    for (let i = 0; i < p.amount && candidates.length > 0; i++) {
+      const card = rng.nextItem(candidates);
+      if (!card) break;
+      candidates.splice(candidates.indexOf(card), 1);
+      run.restUpgrade(card.uid);
+    }
+  },
+});
+
+// BattlewornDummyTimeLimitPower: counts down at the end of the enemy's turn; once expired the
+// dummy's AfterSideTurnEnd callback escapes (Combat.escapeEnemy).
+registerPower({
+  id: 'battleworn_dummy_time_limit',
+  type: 'Buff',
+  stack: 'counter',
+  afterSideTurnEnd(c, p, side, participants) {
+    if (side !== 'enemy' || !participants.includes(p.owner) || !p.owner.alive) return;
+    if (p.amount > 1) {
+      p.amount -= 1;
+      return;
+    }
+    p.data = p.data ?? {};
+    p.data.shouldEscape = true;
+  },
+});

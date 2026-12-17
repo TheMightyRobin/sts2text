@@ -37,7 +37,7 @@ async function choose(run: RunState, key: string): Promise<void> {
 const findUnknown = (run: RunState) => run.map.nodes.find((n) => n.type === 'unknown')!;
 
 describe('Act 1 map-point events', () => {
-  it('registers all 13 Overgrowth events with official texts in every locale', () => {
+  it('registers all 12 Overgrowth events with official texts in every locale', () => {
     const ids = [
       'AROMA_OF_CHAOS',
       'BYRDONIS_NEST',
@@ -46,7 +46,6 @@ describe('Act 1 map-point events', () => {
       'LUMINOUS_CHOIR',
       'MORPHIC_GROVE',
       'SAPPHIRE_SEED',
-      'SUNKEN_STATUE',
       'TABLET_OF_TRUTH',
       'UNREST_SITE',
       'WELLSPRING',
@@ -470,8 +469,8 @@ describe('Unknown rooms (? nodes)', () => {
         const scene = (room as any).event;
         expect(scene.options.length).toBeGreaterThan(0);
         expect(eventPageText(scene.id, scene.page, scene.vars)).not.toBe('');
-        // The act's event pool ids are used.
-        expect(eventPoolFor('overgrowth')).toContain(scene.id);
+        // The act's event pool (act + shared) is used.
+        expect(eventPoolFor(run.actId)).toContain(scene.id);
       }
     }
     for (const k of kinds) expect(['event', 'combat', 'treasure', 'shop']).toContain(k);
@@ -480,15 +479,41 @@ describe('Unknown rooms (? nodes)', () => {
 
   it('event pool pulls never repeat an event id within the act', () => {
     const run = freshRun('PULLS');
-    // Meet every event's IsAllowed gate (gold >= 149, HP <= 70%).
-    run.player.gold = 200;
+    // Meet every event's IsAllowed gate (gold >= 149, HP <= 70%, act 2+ for the act-gated ones).
+    run.actIndex = 1;
+    run.floor = 7;
+    run.player.gold = 300;
     run.player.hp = 40;
-    const ids: string[] = [];
-    for (let i = 0; i < 13; i++) {
-      const room = (run as any).createEventRoom();
-      ids.push(room.event.id);
+    run.player.potions = [{ defId: 'fire_potion' }, { defId: 'block_potion' }, null];
+    run.player.relics.push(
+      { defId: 'vajra', counter: 0 },
+      { defId: 'anchor', counter: 0 },
+      { defId: 'oddly_smooth_stone', counter: 0 },
+      { defId: 'blood_vial', counter: 0 },
+    );
+    // Pulls within one act never repeat an event id; across acts every event is reachable.
+    for (const [actIdx, act] of (['underdocks', 'hive', 'glory'] as const).entries()) {
+      run.actIndex = actIdx;
+      (run as any).eventSequence = [...eventPoolFor(act)];
+      (run as any).eventsVisited = 0;
+      (run as any).visitedEventIds.clear();
+      // Union: all allowed ids are pulled before the fallback repeats one.
+      const seq = (run as any).eventSequence as string[];
+      expect(new Set(seq).size).toBe(seq.length);
+      const seen = new Set<string>();
+      for (let i = 0; i < seq.length; i++) {
+        if (run.room?.type === 'over') break;
+        const room = (run as any).createEventRoom();
+        if (seen.has(room.event.id)) break;
+        seen.add(room.event.id);
+        run.room = null;
+      }
+      const allowed = seq.filter((id) => {
+        const def = getEventDef(id);
+        return !def.isAllowed || def.isAllowed(run);
+      });
+      expect(seen.size).toBe(allowed.length);
     }
-    expect(new Set(ids).size).toBe(13);
   });
 
   it('TUI renders the event page and lets the player choose an option', async () => {

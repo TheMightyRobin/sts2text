@@ -38,7 +38,7 @@ registerPotion({
 
 registerPotion({
   id: 'swift_potion',
-  rarity: 'Common',
+  rarity: 'Uncommon',
   target: 'self',
   fx: [{ k: 'draw', v: 3 }],
   async use({ c }) {
@@ -48,11 +48,36 @@ registerPotion({
 
 registerPotion({
   id: 'energy_potion',
-  rarity: 'Common',
+  rarity: 'Uncommon',
   target: 'self',
   fx: [{ k: 'energy', v: 2 }],
   async use({ c }) {
     await Cmd.gainEnergy(c, 2);
+  },
+});
+
+// GlowwaterPotion: Exhaust your hand, then draw 10 cards (Drowning Beacon).
+registerPotion({
+  id: 'glowwater_potion',
+  rarity: 'Event',
+  target: 'self',
+  fx: [{ k: 'exhaustHand' }, { k: 'draw', v: 10 }],
+  async use({ c }) {
+    for (const h of [...c.hand]) await c.exhaustCard(h, false);
+    await Cmd.draw(c, 10);
+  },
+});
+
+// FoulPotion: deal 12 damage to ALL enemies (in combat); out of combat it can be thrown at a
+// merchant (shop: +100 Gold) or at the Fake Merchant (starts a fight) — RunState.usePotionOutOfCombat.
+registerPotion({
+  id: 'foul_potion',
+  rarity: 'Event',
+  target: 'self',
+  fx: [{ k: 'dmg', v: 12, all: true }],
+  async use({ c }) {
+    const enemies = c.hittableEnemies();
+    if (enemies.length > 0) await c.damage(enemies, 12, VP.Unpowered, c.playerCreature, null);
   },
 });
 

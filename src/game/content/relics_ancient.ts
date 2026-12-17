@@ -82,11 +82,15 @@ registerRelic({
 
 registerRelic({
   id: 'driftwood',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Driftwood: card rewards may be rerolled once (handled in RunState.rerollRewardCards).
 });
 
 registerRelic({
   id: 'radiant_pearl',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // RadiantPearl.BeforeHandDraw: turn 1, generate a Luminesce into the hand.
   afterPlayerTurnStart(c) {
     if (c.playerTurnNumber === 1) c.generateCard('luminesce', 'hand');
@@ -144,6 +148,8 @@ registerRelic({
 
 registerRelic({
   id: 'prismatic_gem',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PrismaticGem: +1 max energy; card reward pool modification requires other character pools (locked).
   modifyMaxEnergy() {
     return 1;
@@ -156,6 +162,8 @@ registerRelic({
 
 registerRelic({
   id: 'paels_flesh',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PaelsFlesh: +1 max energy from turn 3 onward.
   modifyMaxEnergy(c) {
     return c.playerTurnNumber >= 3 ? 1 : 0;
@@ -173,6 +181,8 @@ registerRelic({
 
 registerRelic({
   id: 'paels_tears',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PaelsTears: end turn with unspent energy -> gain 2 extra energy next turn.
   beforeSideTurnEnd(c, r, side, participants) {
     if (side === 'player' && participants.includes(c.playerCreature)) {
@@ -187,11 +197,15 @@ registerRelic({
 
 registerRelic({
   id: 'paels_wing',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PaelsWing: sacrifice card rewards; every 2nd sacrifice grants a relic (RunState.sacrificeRewardCard).
 });
 
 registerRelic({
   id: 'paels_eye',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PaelsEye: first time each combat you end a turn without playing cards, exhaust your hand and
   // take an extra turn before the enemy acts.
   shouldTakeExtraTurnEarly(c, r) {
@@ -212,6 +226,8 @@ registerRelic({
 
 registerRelic({
   id: 'paels_blood',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PaelsBlood: draw 1 additional card at the start of your turn.
   modifyHandDraw(_c, _r, count) {
     return count + 1;
@@ -259,6 +275,8 @@ registerRelic({
 
 registerRelic({
   id: 'paels_legion',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PaelsLegion: doubles Block gained from a card, then sleeps for 2 turns.
   // (The pet creature itself is not summoned in this build.)
   modifyBlockMultiplicative(c, r, _target, _amount, props, card) {
@@ -308,6 +326,8 @@ registerRelic({
 
 registerRelic({
   id: 'very_hot_cocoa',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // VeryHotCocoa: gain 4 energy at the start of turn 1.
   async afterSideTurnStart(c, _r, _side, participants) {
     if (participants.includes(c.playerCreature) && c.playerTurnNumber === 1) await Cmd.gainEnergy(c, 4);
@@ -346,6 +366,8 @@ registerRelic({
 
 registerRelic({
   id: 'toasty_mittens',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // ToastyMittens.AfterPlayerTurnStart: exhaust 1 card from hand (not cancelable) and gain 1 Strength.
   async afterPlayerTurnStart(c) {
     const hand = [...c.hand];
@@ -413,6 +435,8 @@ registerRelic({
 
 registerRelic({
   id: 'seal_of_gold',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // SealOfGold: at the start of your turn, if you have >= 3 gold, gain 1 energy and lose 3 gold.
   async afterSideTurnStart(c, _r, _side, participants) {
     if (participants.includes(c.playerCreature) && c.player.gold >= 3) {
@@ -440,6 +464,8 @@ registerRelic({
 
 registerRelic({
   id: 'blessed_antler',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // BlessedAntler: +1 max energy; turn 1 shuffle 3 Dazed into the draw pile.
   modifyMaxEnergy() {
     return 1;
@@ -451,6 +477,8 @@ registerRelic({
 
 registerRelic({
   id: 'brilliant_scarf',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // BrilliantScarf: the 6th card played from hand each turn is free.
   modifyEnergyCost(_c, r, card, _cost) {
     if (!card) return null;
@@ -478,6 +506,8 @@ registerRelic({
 
 registerRelic({
   id: 'delicate_frond',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // DelicateFrond: at the start of each combat, fill all empty potion slots with random potions.
   onCombatStart(c, r) {
     const run: any = c.run;
@@ -497,6 +527,8 @@ registerRelic({
 
 registerRelic({
   id: 'diamond_diadem',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // DiamondDiadem: turn 1, gain 20 Block (Unpowered) and 1 Blur.
   async afterSideTurnStart(c, _r, _side, participants) {
     if (!participants.includes(c.playerCreature) || c.playerTurnNumber > 1) return;
@@ -541,6 +573,8 @@ registerRelic({
 
 registerRelic({
   id: 'glitter',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Glitter: card rewards are enchanted with Glam (handled in RunState.rollRewards).
 });
 
@@ -597,6 +631,8 @@ registerRelic({
 
 registerRelic({
   id: 'crossbow',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Crossbow: start of turn, add a random Attack into your hand; free to play this turn.
   afterSideTurnStart(c, _r, _side, participants) {
     if (!participants.includes(c.playerCreature)) return;
@@ -609,6 +645,8 @@ registerRelic({
 
 registerRelic({
   id: 'iron_club',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // IronClub: every 4 cards played, draw 1 card (counter never resets).
   async afterCardPlayed(c, r, play) {
     if (!play?.card) return;
@@ -620,11 +658,15 @@ registerRelic({
 
 registerRelic({
   id: 'meat_cleaver',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // MeatCleaver: unlocks the Cook rest-site option (RunState.restCook).
 });
 
 registerRelic({
   id: 'sai',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Sai: start of turn, gain 7 Block (Unpowered).
   async afterSideTurnStart(c, _r, _side, participants) {
     if (participants.includes(c.playerCreature)) await c.gainBlock(c.playerCreature, 7, VP.Unpowered, null);
@@ -633,6 +675,8 @@ registerRelic({
 
 registerRelic({
   id: 'spiked_gauntlets',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // SpikedGauntlets: +1 max energy; Powers cost 1 more.
   modifyMaxEnergy() {
     return 1;
@@ -653,6 +697,8 @@ registerRelic({
 
 registerRelic({
   id: 'throwing_axe',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // ThrowingAxe: the first card played each combat is played an extra time.
   modifyCardPlayCount(_c, r) {
     return r.data?.used ? 0 : 1;
@@ -668,6 +714,8 @@ registerRelic({
 
 registerRelic({
   id: 'war_hammer',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // WarHammer: after an Elite victory, upgrade 4 random cards.
   onCombatEnd(run, _r, won) {
     if (!won) return;
@@ -705,6 +753,8 @@ registerRelic({
 
 registerRelic({
   id: 'whispering_earring',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // WhisperingEarring: +1 max energy; Vakuu plays your first turn for you (up to 13 cards).
   modifyMaxEnergy() {
     return 1;
@@ -737,6 +787,8 @@ registerRelic({
 
 registerRelic({
   id: 'fiddle',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Fiddle: draw 2 additional cards at the start of your turn; cannot draw during your turn.
   modifyHandDraw(_c, _r, count) {
     return count + 2;
@@ -788,6 +840,8 @@ registerRelic({
 
 registerRelic({
   id: 'choices_paradox',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // ChoicesParadox: turn 1, generate 5 distinct character cards (with Retain); choose 1 for hand.
   async afterPlayerTurnStart(c) {
     if (c.playerTurnNumber !== 1) return;
@@ -819,6 +873,8 @@ registerRelic({
 
 registerRelic({
   id: 'music_box',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // MusicBox: create an Ethereal copy of the first Attack you play each turn.
   beforeCardPlayed(_c, r, play) {
     r.data = r.data ?? {};
@@ -846,11 +902,15 @@ registerRelic({
 
 registerRelic({
   id: 'lords_parasol',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // LordsParasol: buying out the merchant happens in RunState.createShop.
 });
 
 registerRelic({
   id: 'jeweled_mask',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // JeweledMask: turn 1, put a random Power from the draw pile into hand; free this combat.
   afterPlayerTurnStart(c) {
     if (c.playerTurnNumber !== 1) return;
@@ -889,6 +949,8 @@ registerRelic({
 
 registerRelic({
   id: 'black_star',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // BlackStar: Elites drop an additional relic (handled in RunState.rollRewards).
 });
 
@@ -926,6 +988,8 @@ registerRelic({
 
 registerRelic({
   id: 'runic_pyramid',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // RunicPyramid: do not discard your hand at end of turn.
   shouldFlush() {
     return false;
@@ -934,6 +998,8 @@ registerRelic({
 
 registerRelic({
   id: 'snecko_eye',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // SneckoEye: draw 2 additional cards each turn; start each combat Confused.
   modifyHandDraw(_c, _r, count) {
     return count + 2;
@@ -945,6 +1011,8 @@ registerRelic({
 
 registerRelic({
   id: 'ectoplasm',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Ectoplasm: cannot gain gold; +1 max energy.
   modifyMaxEnergy() {
     return 1;
@@ -953,6 +1021,8 @@ registerRelic({
 
 registerRelic({
   id: 'sozu',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Sozu: cannot obtain potions; +1 max energy.
   modifyMaxEnergy() {
     return 1;
@@ -961,6 +1031,8 @@ registerRelic({
 
 registerRelic({
   id: 'philosophers_stone',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // PhilosophersStone: +1 max energy; all enemies start combat with 1 Strength.
   modifyMaxEnergy() {
     return 1;
@@ -974,6 +1046,8 @@ registerRelic({
 
 registerRelic({
   id: 'velvet_choker',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // VelvetChoker: +1 max energy; at most 6 cards played per turn (enforced in Combat.canPlayCard).
   modifyMaxEnergy() {
     return 1;
@@ -993,6 +1067,8 @@ registerRelic({
 
 registerRelic({
   id: 'black_blood',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // BlackBlood: heal 12 after winning a combat.
   onCombatEnd(run, _r, won) {
     if (won && run.player.hp > 0) {
@@ -1005,5 +1081,7 @@ registerRelic({
 
 registerRelic({
   id: 'circlet',
+  // Ancient relic: kept when trading (RelicModel.IsTradable).
+  tradable: true,
   // Circlet: no gameplay effect (fallback starter replacement).
 });

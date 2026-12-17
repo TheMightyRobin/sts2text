@@ -2030,6 +2030,125 @@ registerEncounter(uenc('fossil_stalker', false, () => [{ id: 'fossil_stalker' }]
 registerEncounter(uenc('gremlin_merc', false, () => [{ id: 'gremlin_merc', slot: 'merc' }]));
 registerEncounter(uenc('haunted_ship', false, () => [{ id: 'haunted_ship' }]));
 registerEncounter(uenc('living_fog', false, () => [{ id: 'living_fog', slot: 'livingFog' }]));
+// ---------------------------------------------------------------------------
+// Event monsters (Underdocks / Hive / Glory / Shared events)
+// Ported from Models/Monsters/{FakeMerchantMonster,MysteriousKnight,BattleFriendV1/V2/V3}.cs
+// ---------------------------------------------------------------------------
+
+// FakeMerchantMonster: Swipe 13 (15) -> RAND { Swipe, Spew Coins 2x8, Throw Relic 9 (10)+Frail 1, Enrage +2 Str (cd 3) }.
+// Throw Relic is followed by RAND_ATTACK_MOVE (no Enrage branch).
+registerMonster({
+  id: 'fake_merchant_monster',
+  minHp: (a) => asc(a, 'tough', 175, 165),
+  maxHp: (a) => asc(a, 'tough', 175, 165),
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const swipeDmg = asc(a, 'deadly', 15, 13);
+    const throwDmg = asc(a, 'deadly', 10, 9);
+    const swipe = new MoveState('SWIPE_MOVE', async (c, mm) => monsterAttack(c, mm, swipeDmg), [
+      { kind: 'attack', damage: swipeDmg },
+    ]);
+    const spew = new MoveState('SPEW_COINS_MOVE', async (c, mm) => monsterAttack(c, mm, 2, 8), [
+      { kind: 'attack', damage: 2, hits: 8 },
+    ]);
+    const throwRelic = new MoveState(
+      'THROW_RELIC_MOVE',
+      async (c, mm) => {
+        await monsterAttack(c, mm, throwDmg);
+        for (const target of [c.playerCreature]) {
+          if (target.alive) await Cmd.applyPower(c, target, 'frail', 1, mm.creature, null);
+        }
+      },
+      [{ kind: 'attack', damage: throwDmg }, { kind: 'debuff' }],
+    );
+    const enrage = new MoveState(
+      'ENRAGE_MOVE',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 2, mm.creature, null);
+      },
+      [{ kind: 'buff' }],
+    );
+    const random = new RandomBranchState('RAND_MOVE');
+    random.add('SWIPE_MOVE', 'CannotRepeat', 1);
+    random.add('SPEW_COINS_MOVE', 'CannotRepeat', 1);
+    random.add('THROW_RELIC_MOVE', 'CannotRepeat', 1);
+    random.add('ENRAGE_MOVE', 'CannotRepeat', 1, { cooldown: 3 });
+    const randomAttack = new RandomBranchState('RAND_ATTACK_MOVE');
+    randomAttack.add('SWIPE_MOVE', 'CannotRepeat', 1);
+    randomAttack.add('SPEW_COINS_MOVE', 'CannotRepeat', 1);
+    randomAttack.add('THROW_RELIC_MOVE', 'CannotRepeat', 1);
+    swipe.followUpId = 'RAND_MOVE';
+    spew.followUpId = 'RAND_MOVE';
+    enrage.followUpId = 'RAND_MOVE';
+    throwRelic.followUpId = 'RAND_ATTACK_MOVE';
+    return new MonsterMachine([swipe, spew, throwRelic, enrage, random, randomAttack], swipe);
+  },
+});
+
+// MysteriousKnight: Flail Knight (Ram 15/17 -> RAND { War Chant +3 Str, Flail 9/10 x2 (max 2), Ram (max 2) })
+// with +6 Strength and 6 Plating applied on entering combat.
+registerMonster({
+  id: 'mysterious_knight',
+  minHp: (a) => asc(a, 'tough', 108, 101),
+  maxHp: (a) => asc(a, 'tough', 108, 101),
+  async afterAddedToRoom(c, m) {
+    await Cmd.applyPower(c, m.creature, 'strength', 6, m.creature);
+    await Cmd.applyPower(c, m.creature, 'plating', 6, m.creature);
+  },
+  generateMachine(m: MonsterInst) {
+    const a = m.props.ascension as number;
+    const flailDmg = asc(a, 'deadly', 10, 9);
+    const ramDmg = asc(a, 'deadly', 17, 15);
+    const chant = new MoveState(
+      'WAR_CHANT',
+      async (c, mm) => {
+        await Cmd.applyPower(c, mm.creature, 'strength', 3, mm.creature);
+      },
+      [{ kind: 'buff' }],
+    );
+    const flail = new MoveState('FLAIL_MOVE', async (c, mm) => monsterAttack(c, mm, flailDmg, 2), [
+      { kind: 'attack', damage: flailDmg, hits: 2 },
+    ]);
+    const ram = new MoveState('RAM_MOVE', async (c, mm) => monsterAttack(c, mm, ramDmg), [
+      { kind: 'attack', damage: ramDmg },
+    ]);
+    const random = new RandomBranchState('RAND');
+    chant.followUpId = 'RAND';
+    flail.followUpId = 'RAND';
+    ram.followUpId = 'RAND';
+    random.add('WAR_CHANT', 'CannotRepeat', 1);
+    random.add('FLAIL_MOVE', 'CanRepeatXTimes', 1, { maxTimes: 2 });
+    random.add('RAM_MOVE', 'CanRepeatXTimes', 1, { maxTimes: 2 });
+    return new MonsterMachine([chant, flail, ram, random], ram);
+  },
+});
+
+// Battle Friend V1/V2/V3 (Battleworn Dummy): fixed HP 75/150/300, only IDLE (Stun intent);
+// after 3 enemy turns the time-limit power expires and the dummy escapes (CreatureCmd.Escape).
+function battleFriend(id: string, hp: number): void {
+  registerMonster({
+    id,
+    minHp: () => hp,
+    maxHp: () => hp,
+    async afterAddedToRoom(c, m) {
+      await Cmd.applyPower(c, m.creature, 'battleworn_dummy_time_limit', 3, null, null);
+    },
+    async afterEnemyTurnEnd(c, m) {
+      const pw = m.creature.getPower('battleworn_dummy_time_limit');
+      if (pw?.data?.shouldEscape === true) c.escapeEnemy(m.creature);
+    },
+    generateMachine() {
+      const idle = new MoveState('IDLE', async () => {}, [{ kind: 'stun' }]);
+      idle.followUpId = 'IDLE';
+      return new MonsterMachine([idle], idle);
+    },
+  });
+}
+
+battleFriend('battle_friend_v1', 75);
+battleFriend('battle_friend_v2', 150);
+battleFriend('battle_friend_v3', 300);
+
 registerEncounter(uenc('punch_construct', false, () => [{ id: 'punch_construct' }]));
 registerEncounter(uenc('seapunk_normal', false, () => [{ id: 'calcified_cultist' }, { id: 'seapunk' }]));
 registerEncounter(uenc('sewer_clam', false, () => [{ id: 'sewer_clam' }]));

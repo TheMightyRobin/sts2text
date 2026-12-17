@@ -11,7 +11,7 @@
 import { getCardDef, getPotionDef } from '../game/registry';
 import { VP, cardKeywords, type CardInst, type Combat, type Creature } from '../game/combat';
 import type { CardDef, Fx } from '../game/types';
-import { getLocale, t } from './index';
+import { getLocale, t, uiDictGet } from './index';
 import {
   OFFICIAL_CARDS,
   OFFICIAL_POTIONS,
@@ -20,6 +20,15 @@ import {
   officialGet,
 } from './official';
 import { formatOfficial } from './smart';
+
+/** Local dictionary lookup with English fallback; undefined when neither has the key. */
+function localGet(locale: string, key: string): string | undefined {
+  return uiDictGet(locale, key) ?? uiDictGet('en', key);
+}
+
+function localKeyHas(key: string): boolean {
+  return localGet(getLocale(), key) !== undefined;
+}
 
 export function describeFx(fx: Fx, vals: Record<string, number> = {}): string {
   switch (fx.k) {
@@ -103,6 +112,10 @@ function markIfChanged(value: number | string, base: number): number | string {
 }
 
 /** Build the placeholder context for official card descriptions from card values. */
+function upgradedOf(card: Pick<CardInst, 'upgraded'>): boolean {
+  return !!card.upgraded;
+}
+
 export function cardFormatCtx(
   card: Pick<CardInst, 'defId' | 'upgraded' | 'vals'>,
   combat: Combat | null = null,
@@ -142,6 +155,22 @@ export function cardFormatCtx(
   set('StrengthLoss', v.strengthLoss);
   set('PlatingPower', v.plating);
   set('Turns', v.turns);
+  // Event cards / curses
+  set('Frail', v.frail ?? 1);
+  set('ThornsPower', v.thorns);
+  if (card.defId === 'dual_wield') ctx.Cards = upgradedOf(card) ? (v.copies ?? 2) : 1;
+  if (card.defId === 'stack') ctx.CalculationBase = v.bonus ?? 0;
+  if (card.defId === 'debt') ctx.Gold = v.gold ?? 10;
+  if (card.defId === 'bad_luck') ctx.HpLoss = v.damage ?? 13;
+  if (card.defId === 'spoils_map') ctx.Gold = 600;
+  if (card.defId === 'decay') ctx.Damage = v.damage ?? 2;
+  if (card.defId === 'shame') ctx.Frail = v.frail ?? 1;
+  if (card.defId === 'doubt') ctx.WeakPower = v.weak ?? 1;
+  if (card.defId === 'mad_science') {
+    // Official Mad Science template is a single line with a trailing "???" placeholder we
+    // cannot fill; the local cardfx.madScience wording is used instead (see officialCardTemplate).
+    ctx.CalculatedCards = 3;
+  }
 
   switch (card.defId) {
     case 'body_slam': {
@@ -220,6 +249,23 @@ export function officialCardTemplate(defId: string): string | undefined {
   return officialGet(getLocale(), `${key}.description`);
 }
 
+/** Local description template for cards without an official key (card.desc.<id> if present). */
+export function localCardTemplate(defId: string): string | undefined {
+  return localGet(getLocale(), `card.desc.${defId}`);
+}
+
+/** Cards whose official template never resolves in any locale (Mad Science's "???" line). */
+const LOCAL_ONLY_CARDS = new Set(['mad_science']);
+
+/** Format the official template for a card; returns null when unavailable or unresolvable. */
+function formatCardTemplate(defId: string, card: Pick<CardInst, 'defId' | 'upgraded' | 'vals'>, combat: Combat | null, locale: string): string | null {
+  const tpl = officialCardTemplate(defId);
+  if (!tpl) return null;
+  const text = formatOfficial(tpl, cardFormatCtx(card, combat), { locale, newline: ' ' });
+  if (text === null || text.length === 0 || /[{}]/.test(text)) return null;
+  return text;
+}
+
 function fxCardText(card: Pick<CardInst, 'defId' | 'upgraded' | 'vals'>, def: CardDef, withKeywords: boolean): string {
   const fxs = def.fx(card.vals, card.upgraded);
   const parts = fxs.map((f) => describeFx(f, card.vals)).filter((s) => s.length > 0);
@@ -244,10 +290,26 @@ export function cardText(
 ): string {
   const def = getCardDef(card.defId);
   const locale = getLocale();
-  const tpl = officialCardTemplate(card.defId);
-  if (tpl) {
-    const text = formatOfficial(tpl, cardFormatCtx(card, opts.combat ?? null), { locale, newline: ' ' });
-    if (text !== null && text.length > 0) {
+  // Local description template (for cards the v0.111.1 official tables lack, e.g. Dingy Dagger).
+  const localTpl = localCardTemplate(card.defId);
+  if (localTpl) {
+    const text = formatOfficial(localTpl, cardFormatCtx(card, opts.combat ?? null), { locale, newline: ' ' });
+    if (text) {
+      let out = text;
+      if (opts.withKeywords) {
+        for (const kw of cardKeywords(card)) {
+          const title = t(`kw.${kw}`);
+          if (title && !out.toLowerCase().includes(title.toLowerCase())) out += ` ${title}`;
+        }
+      }
+      return out;
+    }
+  }
+  // Mad Science's official template carries a "???" placeholder that never resolves in any
+  // locale; its wording comes from the structured fx text instead.
+  if (!LOCAL_ONLY_CARDS.has(def.id)) {
+    const text = formatCardTemplate(card.defId, card, opts.combat ?? null, locale);
+    if (text !== null) {
       let out = text;
       if (opts.withKeywords) {
         for (const kw of cardKeywords(card)) {
@@ -289,10 +351,36 @@ export function eventTitle(eventId: string): string {
 /** Narrative text for one event page, with the event's display variables substituted. */
 export function eventPageText(eventId: string, page: string, vars: Record<string, unknown> = {}): string {
   const locale = getLocale();
-  const tpl = officialGet(locale, `${eventId.toUpperCase()}.pages.${page}.description`);
+  const id = eventId.toUpperCase();
+  // Trial pages: the verdict narrative is TRIAL.trialFormat with the page's story spliced in.
+  if (id === 'TRIAL' && page !== 'INITIAL' && page !== 'REJECT') {
+    const story = vars.TrialStory ?? localGet(locale, `trial.story.${page.toLowerCase()}`);
+    const format = officialGet(locale, 'TRIAL.trialFormat');
+    if (format && story) {
+      const full = format.replace('{TrialStory}', String(story));
+      const out = formatOfficial(full, { ...vars, TrialStory: story }, { locale, newline: '\n' });
+      if (out) return out;
+    }
+  }
+  // Events with no official v0.111.1 text fall back to the local dictionary (eventPage.<ID>.<PAGE>).
+  const tpl =
+    officialGet(locale, `${id}.pages.${page}.description`) ??
+    localGet(locale, `eventPage.${id}.${page}`) ??
+    localGet(locale, `eventPage.${id}.${page}.description`);
   if (!tpl) return '';
   const out = formatOfficial(tpl, vars, { locale, newline: '\n' });
+  if (out === null || out.length === 0) {
+    // Templates with placeholders we cannot fill (e.g. missing vars) fall back to the local text if any.
+    const local = localGet(locale, `eventPage.${id}.${page}`);
+    if (local && local !== tpl) return local;
+  }
   return out ?? '';
+}
+
+/** Whether the locale has a local fallback page for this event/page. */
+function localPageKey(id: string, page: string): string | undefined {
+  const k = `eventPage.${id}.${page}`;
+  return localKeyHas(k) ? k : localKeyHas(`${k}.description`) ? `${k}.description` : undefined;
 }
 
 /** Title or description of an event option on a page. */
@@ -304,9 +392,22 @@ export function eventOptionText(
   vars: Record<string, unknown> = {},
 ): string {
   const locale = getLocale();
-  const tpl = officialGet(locale, `${eventId.toUpperCase()}.pages.${page}.options.${optionKey}.${field}`);
+  const id = eventId.toUpperCase();
+  // Official template first; local fallbacks are consulted only when the official one is absent
+  // (getLocale()'s English fallback would otherwise shadow the current locale's local text).
+  const official = officialGet(locale, `${id}.pages.${page}.options.${optionKey}.${field}`);
+  let tpl: string | undefined = official;
+  if (!tpl) {
+    const key = `eventOption.${id}.${page}.${optionKey}.${field}`;
+    tpl = localGet(locale, key);
+  }
   if (!tpl) return '';
-  return formatOfficial(tpl, vars, { locale, newline: ' ' }) ?? '';
+  const out = formatOfficial(tpl, vars, { locale, newline: ' ' });
+  if (out === null || out.length === 0) {
+    const key = `eventOption.${id}.${page}.${optionKey}.${field}`;
+    return localGet(locale, key) ?? '';
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -470,7 +571,14 @@ export function relicDesc(relicId: string): string {
       if (text !== null && text.length > 0) return text;
     }
   }
-  return t(`relic.desc.${relicId}`);
+  const local = t(`relic.desc.${relicId}` as any);
+  // Local descriptions may contain {Placeholder} variables filled from RELIC_TEXT_VARS.
+  const vars = RELIC_TEXT_VARS[relicId];
+  if (vars && /\{[A-Za-z]/.test(local)) {
+    const filled = formatOfficial(local, { ...vars }, { locale });
+    if (filled) return filled;
+  }
+  return local;
 }
 
 /** Placeholder values for official potion descriptions, derived from the potion's `fx`. */

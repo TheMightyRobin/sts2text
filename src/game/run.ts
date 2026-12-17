@@ -17,6 +17,8 @@ import { PlayerRngSet, RunRngSet } from '../core/rng-set';
 import {
   Combat,
   makeCard,
+  allocUid,
+  downgradeCardInstance,
   type CardInst,
   type CombatUi,
   type PlayerState,
@@ -34,8 +36,10 @@ import {
   getCardDef,
   getCharacterDef,
   getEncounterDef,
+  getPowerDef,
   getPotionDef,
   getRelicDef,
+  hasCardDef,
   type EncounterDef,
 } from './registry';
 import { POTION_POOL } from './content/potions';
@@ -104,6 +108,18 @@ export interface RewardState {
   /** True when the offered cards carry the Glam enchantment (Silken Tress). */
   cardChoicesEnchanted?: boolean;
   relicId: string | null;
+  /** Extra relic rewards (forced event combat, Trial, War Historian Repy, Wongo's Mystery Ticket). */
+  extraRelicIds?: string[];
+  /** Relics already obtained (indexes into extraRelicIds) so each reward is granted once. */
+  extraRelicTaken?: boolean[];
+  /** Extra potion rewards (War Historian Repy chest, Potion Courier). */
+  extraPotionIds?: string[];
+  extraPotionTaken?: boolean[];
+  /** Special cards offered directly (The Lantern Key reward). */
+  specialCardIds?: string[];
+  /** Extra card reward sets (Trial Nondescript Guilty: 2 sets of 3). */
+  extraCardRewardSets?: string[][];
+  extraCardRewardTaken?: boolean[];
   potionId: string | null;
   cardTaken: boolean;
   /** Gold and relic are auto-claimed as soon as the reward room opens. */
@@ -111,6 +127,22 @@ export interface RewardState {
   relicTaken: boolean;
   /** The potion reward is opt-in: only true once the player takes it (`potion`). */
   potionTaken: boolean;
+}
+
+/** Options for RunState.startEventCombat used by the event layer. */
+export interface EventCombatOpts {
+  /** Roll normal combat rewards in addition to the event's extra rewards (default true). */
+  generateRewards?: boolean;
+  /** Override the gold reward (Fake Merchant: 300). */
+  gold?: number;
+  /** Extra relic rewards (relic ids) offered by the post-combat reward room. */
+  relicIds?: string[];
+  /** Special cards offered directly (The Lantern Key). */
+  cardIds?: string[];
+  /** Extra potion rewards (ids). */
+  potionIds?: string[];
+  /** Callback when the event finishes (after rewards are granted). */
+  onFinish?: (outcome: { victory: boolean; timedOut: boolean }) => Promise<void> | void;
 }
 
 export type AncientEventId =
@@ -209,6 +241,21 @@ export class RunState implements RunLike {
   private monsterFightsThisAct = 0;
   log: RunLogEntry[] = [];
   stats = { combatsWon: 0, turns: 0, cardsPlayed: 0, damageDealt: 0, elitesKilled: 0 };
+  /** Event scene to return to once a forced event combat ends. */
+  private eventCombatReturn: {
+    scene: EventScene;
+    onFinish?: (outcome: { victory: boolean; timedOut: boolean }) => Promise<void> | void;
+  } | null = null;
+  /** When the current act's Ancient is a given event id (Thanx's shrine / Thermae checks). */
+  get currentAncient(): AncientEventId {
+    return this.currentActAncient;
+  }
+  /** Wongo's customer points earned this run (Welcome to Wongo's). */
+  wongoPointsEarned = 0;
+  /** Persisted Wongo's badge count across runs (single-run scope here). */
+  wongoBadges = 0;
+  /** War Historian Repy freed flag. */
+  freedRepy = false;
 
   private constructor(seedString: string, ascension: number, characterId: string) {
     this.seedString = seedString;
@@ -509,8 +556,41 @@ export class RunState implements RunLike {
     return id;
   }
 
+  /**
+   * Add a card to the deck and run the "card added to deck" relic hooks:
+   *  - Fresnel Lens: enchant eligible cards with Nimble 2 (TryModifyCardBeingAddedToDeck);
+   *  - Bing Bong: add a copy of the card (AfterCardChangedPiles, not for its own copies);
+   *  - Darkstone Periapt: Curse cards grant +6 Max HP.
+   */
   addCard(id: string, upgraded = false): void {
-    this.player.deck.push(makeCard(id, upgraded));
+    if (!hasCardDef(id)) return;
+    const card = makeCard(id, upgraded);
+    this.addCardToDeck(card, { clonedBy: null });
+  }
+
+  /** Internal: add an existing card instance to the deck, applying deck-addition relic hooks. */
+  addCardToDeck(card: CardInst, opts: { clonedBy?: string | null } = {}): void {
+    const def = getCardDef(card.defId);
+    // Fresnel Lens: TryModifyCardBeingAddedToDeck.
+    if (this.hasRelic('fresnel_lens') && canEnchantCard(card, 'nimble')) {
+      const nimble: EnchantKind = 'nimble';
+      applyEnchant(card, nimble, 2);
+    }
+    this.player.deck.push(card);
+    // Darkstone Periapt: AfterCardChangedPiles (Deck, Curse).
+    if (def.type === 'Curse' && this.hasRelic('darkstone_periapt')) this.gainMaxHp(6);
+    // Bing Bong: duplicate the added card (the copy itself does not re-trigger; `clonedBy` marks it).
+    if (this.hasRelic('bing_bong') && !opts.clonedBy) {
+      const copy: CardInst = {
+        ...card,
+        uid: allocUid(),
+        runtime: { ...(card.runtime ?? {}) },
+      };
+      // The copy is added directly to the deck (CardPileCmd.AddToDeck(copy, this)): no Fresnel re-check
+      // and no further Bing Bong duplication; a copied Curse still grants Darkstone Periapt Max HP.
+      this.player.deck.push(copy);
+      if (def.type === 'Curse' && this.hasRelic('darkstone_periapt')) this.gainMaxHp(6);
+    }
   }
 
   gainMaxHp(amount: number): void {
@@ -576,6 +656,11 @@ export class RunState implements RunLike {
     def.upgrade(card.vals);
     if (def.upgradeCost !== undefined) card.cost = def.upgradeCost;
     return true;
+  }
+
+  /** Remove one upgrade level from a deck card (Reflections / Wongo's). */
+  downgradeDeckCard(card: CardInst): boolean {
+    return downgradeCardInstance(card);
   }
 
   /** Replace a deck card preserving its upgrade level and (if still eligible) enchantment. */
@@ -742,6 +827,7 @@ export class RunState implements RunLike {
       else if (resolved === 'shop') this.room = { type: 'shop', shop: this.createShop() };
       else this.room = this.createEventRoom();
     }
+    this.notifyRoomEntered();
     return this.room;
   }
 
@@ -751,10 +837,7 @@ export class RunState implements RunLike {
 
   /** Shuffle the act's event pool with the UpFront stream (RunState.GenerateActRooms). */
   private buildEventSequence(): string[] {
-    // Acts whose own event roster has not been ported yet borrow the Overgrowth pool so that
-    // "?" rooms still resolve to real events instead of failing.
-    let pool = eventPoolFor(this.actId);
-    if (pool.length === 0) pool = eventPoolFor('overgrowth');
+    const pool = eventPoolFor(this.actId);
     return unstableShuffle([...pool], this.rngSet.upFront);
   }
 
@@ -812,6 +895,10 @@ export class RunState implements RunLike {
   }
 
   private createEventRoom(): Extract<RoomState, { type: 'event' }> {
+    // LanternKey.ModifyNextEvent: while carried in Act 3, the next event is War Historian Repy.
+    if (this.actIndex === 2 && this.player.deck.some((c) => c.defId === 'lantern_key')) {
+      return { type: 'event', event: createEventScene(this, 'WAR_HISTORIAN_REPY') };
+    }
     const id = this.pullNextEvent();
     return { type: 'event', event: createEventScene(this, id) };
   }
@@ -832,11 +919,21 @@ export class RunState implements RunLike {
     const opt = opts.find((o) => o.key === view.key && o.run);
     if (!opt || !opt.run) return false;
     await opt.run(ctx);
+    this.applyEventRewardFields(scene);
     return true;
   }
 
+  /** Move event reward payloads (rewardPotion, rewardCardChoices, rewardPotions, rewardRelics, card sets) onto the scene. */
+  private applyEventRewardFields(scene: EventScene): void {
+    const d = scene.data as Record<string, any>;
+    if (d.rewardPotion && !d.rewardPotions) d.rewardPotions = [d.rewardPotion];
+  }
+
   /** Forced event combat: builds a monster-room fight from a fixed spawn list. */
-  startEventCombat(build: () => { id: string; props?: Record<string, any>; slot?: string | null }[]): void {
+  startEventCombat(
+    build: () => { id: string; props?: Record<string, any>; slot?: string | null }[],
+    opts: EventCombatOpts = {},
+  ): void {
     const enc: EncounterDef = {
       id: 'event_forced',
       nameKey: 'encounter.event_forced',
@@ -847,7 +944,56 @@ export class RunState implements RunLike {
     };
     const combat = new Combat(this, { encounterName: enc.id, roomType: 'monster', ui: this.ui });
     for (const m of build()) combat.addEnemy(m.id, m.props ?? {}, m.slot ?? null);
+    combat.eventCombat = true;
+    combat.forcedGenerateRewards = opts.generateRewards !== false;
+    combat.forcedGold = opts.gold ?? null;
+    combat.forcedExtraRewards = {
+      relicIds: opts.relicIds,
+      cardIds: opts.cardIds,
+      potionIds: opts.potionIds,
+    };
+    const scene = this.room && this.room.type === 'event' ? this.room.event : null;
+    this.eventCombatReturn = scene ? { scene, onFinish: opts.onFinish } : null;
     this.room = { type: 'combat', combat, encounter: enc };
+  }
+
+  /** When forced event combat ends: finish the event, grant its rewards, return to the scene. */
+  private completeEventCombat(combat: Combat): void {
+    const ret = this.eventCombatReturn;
+    this.eventCombatReturn = null;
+    if (!ret?.scene) {
+      this.room = { type: 'over', won: false };
+      return;
+    }
+    const scene = ret.scene;
+    const victory = combat.won;
+    const timedOut = !!combat.escaped;
+    if (ret.onFinish) ret.onFinish({ victory, timedOut });
+    scene.options = [];
+    scene.finished = true;
+    this.room = { type: 'event', event: scene };
+    if (!victory) return;
+    const extra = combat.forcedExtraRewards ?? {};
+    const relicIds = (extra.relicIds ?? []).filter((id) => !this.hasRelic(id));
+    const cardIds = extra.cardIds ?? [];
+    const potionIds = extra.potionIds ?? [];
+    const generate = combat.forcedGenerateRewards !== false;
+    const forcedGold = combat.forcedGold;
+    if (!generate && relicIds.length === 0 && cardIds.length === 0 && potionIds.length === 0 && forcedGold == null) return;
+    const base = generate
+      ? this.rollRewards('monster')
+      : { gold: 0, cardChoices: null, cardChoicesUpgraded: undefined, cardChoicesEnchanted: undefined, relicId: null, potionId: null, cardTaken: false, goldTaken: false, relicTaken: false, potionTaken: false };
+    const reward: RewardState = {
+      ...base,
+      gold: forcedGold ?? base.gold,
+      goldTaken: false,
+      relicTaken: base.relicId ? false : true,
+      extraRelicIds: relicIds,
+      extraPotionIds: potionIds,
+      specialCardIds: cardIds.length > 0 ? cardIds : undefined,
+    };
+    this.room = { type: 'reward', roomType: 'monster', reward };
+    this.claimRewardItems();
   }
 
   // -------------------------------------------------------------------------
@@ -970,6 +1116,11 @@ export class RunState implements RunLike {
       const def = getRelicDef(r.defId);
       if (def?.onCombatEnd) def.onCombatEnd(this, r, combat.won);
     }
+    // Powers that persist to the end of combat (ImprovementPower).
+    for (const p of [...combat.playerCreature.powers]) {
+      const pdef = getPowerDef(p.defId);
+      if (pdef?.onCombatEnd) pdef.onCombatEnd(this, p, combat.won);
+    }
     // Card after-combat hooks for cards sitting in the persistent deck (Guilty).
     for (const card of [...this.player.deck]) {
       const def = getCardDef(card.defId);
@@ -977,6 +1128,11 @@ export class RunState implements RunLike {
     }
     if (!combat.won) {
       this.room = { type: 'over', won: false };
+      return;
+    }
+    // Forced event combat: hand control back to the event scene (finish + extra rewards).
+    if (combat.eventCombat) {
+      this.completeEventCombat(combat);
       return;
     }
     if (combat.roomType === 'elite') this.stats.elitesKilled++;
@@ -1025,6 +1181,14 @@ export class RunState implements RunLike {
     if (r.relicId && !r.relicTaken) {
       this.addRelic(r.relicId);
       r.relicTaken = true;
+    }
+    if (r.extraRelicIds && r.extraRelicIds.length > 0) {
+      r.extraRelicTaken = r.extraRelicTaken ?? r.extraRelicIds.map(() => false);
+      for (let i = 0; i < r.extraRelicIds.length; i++) {
+        if (r.extraRelicTaken[i]) continue;
+        this.addRelic(r.extraRelicIds[i]!);
+        r.extraRelicTaken[i] = true;
+      }
     }
   }
 
@@ -1125,12 +1289,24 @@ export class RunState implements RunLike {
     // Glitter: every card reward option is enchanted with Glam.
     if (this.hasRelic('glitter')) cardChoicesEnchanted = true;
     const cardChoices = this.rollCardReward('regular', rng).map((c) => c.id);
+    // Wongo's Mystery Ticket: after 5 combats, the next combat reward includes 3 extra random relics.
+    const ticket = this.relicInst('wongos_mystery_ticket');
+    let extraRelicIds: string[] | undefined;
+    if (ticket && !ticket.data?.gaveRelics && ((ticket.data?.combatsFinished as number | undefined) ?? 0) >= 5) {
+      ticket.data = { ...(ticket.data ?? {}), gaveRelics: true };
+      extraRelicIds = [];
+      for (let i = 0; i < 3; i++) {
+        const id = this.pullNextRelic(rng);
+        if (id && !extraRelicIds.includes(id)) extraRelicIds.push(id);
+      }
+    }
     return {
       gold,
       cardChoices,
       cardChoicesUpgraded: cardChoicesUpgraded || undefined,
       cardChoicesEnchanted: cardChoicesEnchanted || undefined,
       relicId,
+      extraRelicIds,
       potionId,
       cardTaken: false,
       goldTaken: false,
@@ -1246,8 +1422,62 @@ export class RunState implements RunLike {
     if (!id) return false;
     const card = makeCard(id, !!room.reward.cardChoicesUpgraded);
     if (room.reward.cardChoicesEnchanted) card.enchant = 'glam';
-    this.player.deck.push(card);
+    // Fresnel Lens: TryModifyCardRewardOptionLate — eligible reward options get Nimble 2.
+    if (this.hasRelic('fresnel_lens') && canEnchantCard(card, 'nimble')) applyEnchant(card, 'nimble', 2);
+    this.addCardToDeck(card);
     room.reward.cardTaken = true;
+    return true;
+  }
+
+  /** Take the next extra relic reward (Trial / Repy / Mystery Ticket). Returns its id or null. */
+  takeExtraRelicReward(index: number): string | null {
+    const room = this.room;
+    if (!room || room.type !== 'reward') return null;
+    const ids = room.reward.extraRelicIds;
+    if (!ids || index < 0 || index >= ids.length) return null;
+    room.reward.extraRelicTaken = room.reward.extraRelicTaken ?? ids.map(() => false);
+    if (room.reward.extraRelicTaken[index]) return null;
+    const id = this.addRelic(ids[index]!);
+    room.reward.extraRelicTaken[index] = true;
+    return id ? ids[index]! : null;
+  }
+
+  /** Take the next extra potion reward (Repy chest / Potion Courier). */
+  takeExtraPotionReward(index: number): string | null {
+    const room = this.room;
+    if (!room || room.type !== 'reward') return null;
+    const ids = room.reward.extraPotionIds;
+    if (!ids || index < 0 || index >= ids.length) return null;
+    room.reward.extraPotionTaken = room.reward.extraPotionTaken ?? ids.map(() => false);
+    if (room.reward.extraPotionTaken[index]) return null;
+    const ok = this.addPotion(ids[index]!);
+    if (!ok) return null;
+    room.reward.extraPotionTaken[index] = true;
+    return ids[index]!;
+  }
+
+  /** Take one of the extra card reward sets (Trial Nondescript Guilty: 2 sets of 3). */
+  takeExtraCardReward(setIndex: number, cardIndex: number): boolean {
+    const room = this.room;
+    if (!room || room.type !== 'reward') return false;
+    const sets = room.reward.extraCardRewardSets;
+    if (!sets || !sets[setIndex]) return false;
+    room.reward.extraCardRewardTaken = room.reward.extraCardRewardTaken ?? sets.map(() => false);
+    if (room.reward.extraCardRewardTaken[setIndex]) return false;
+    const id = sets[setIndex]![cardIndex];
+    if (!id) return false;
+    this.addCardToDeck(makeCard(id, false));
+    room.reward.extraCardRewardTaken[setIndex] = true;
+    return true;
+  }
+
+  /** Take the direct special card reward (The Lantern Key). */
+  takeSpecialCardReward(cardId: string): boolean {
+    const room = this.room;
+    if (!room || room.type !== 'reward' || !room.reward.specialCardIds) return false;
+    if (!room.reward.specialCardIds.includes(cardId)) return false;
+    this.addCardToDeck(makeCard(cardId, false));
+    room.reward.specialCardIds = room.reward.specialCardIds.filter((x) => x !== cardId);
     return true;
   }
 
@@ -1301,9 +1531,28 @@ export class RunState implements RunLike {
     // Events that grant a potion reward (Wellspring, Whispering Hollow) open a reward room
     // once the player leaves the narrative page.
     if (room && room.type === 'event') {
-      const potionId = room.event.data?.rewardPotion as string | undefined;
-      if (potionId) {
-        this.openRewardRoom({ cardChoices: null, potionId, roomType: 'unknown' });
+      const d = room.event.data as Record<string, any>;
+      const potions: string[] = d.rewardPotions ?? (d.rewardPotion ? [d.rewardPotion] : []);
+      const cardChoices: string[] | null = d.rewardCardChoices ?? null;
+      const specialCardIds: string[] | undefined = d.rewardSpecialCards ?? undefined;
+      const extraRelicIds: string[] = (d.rewardRelics ?? []).filter((id: string) => !this.hasRelic(id));
+      const extraCardRewardSets: string[][] | undefined =
+        d.rewardCardRewardSets ?? d.rewardCardSets ?? undefined;
+      if (potions.length > 0 || cardChoices || specialCardIds || extraRelicIds.length > 0 || extraCardRewardSets) {
+        this.openRewardRoom({
+          cardChoices,
+          potionId: potions[0] ?? null,
+          roomType: 'unknown',
+          cardChoicesUpgraded: !!d.rewardCardUpgraded,
+        });
+        if (this.room && this.room.type === 'reward') {
+          const r = this.room.reward;
+          if (potions.length > 1) r.extraPotionIds = potions.slice(1);
+          if (extraRelicIds.length > 0) r.extraRelicIds = extraRelicIds;
+          if (specialCardIds) r.specialCardIds = specialCardIds;
+          if (extraCardRewardSets) r.extraCardRewardSets = extraCardRewardSets;
+          this.claimRewardItems();
+        }
         return;
       }
     }
@@ -1357,6 +1606,11 @@ export class RunState implements RunLike {
     for (const r of this.player.relics) {
       const def = getRelicDef(r.defId);
       if (def?.onRest) def.onRest(this, r);
+    }
+    // Dream Catcher: resting adds a 3-card reward (RegularEncounter odds).
+    if (this.hasRelic('dream_catcher')) {
+      const choices = this.rollCardReward('regular', this.playerRng.rewards).map((c) => c.id);
+      (this.room as any).restRestCardChoices = choices;
     }
     return healed;
   }
@@ -1454,6 +1708,7 @@ export class RunState implements RunLike {
       const price = c.rarity === 'Rare' ? 150 : c.rarity === 'Uncommon' ? 75 : 50;
       items.push({ kind: 'card', id: c.id, price, sold: false });
     }
+    void rng;
     const relicCandidates = RELIC_POOL.filter((id) => !this.player.relics.some((r) => r.defId === id));
     if (relicCandidates.length > 0) {
       items.push({ kind: 'relic', id: rng.nextItem(relicCandidates)!, price: 150, sold: false });
@@ -1484,7 +1739,7 @@ export class RunState implements RunLike {
     const item = room.shop.items[index];
     if (!item || item.sold || this.player.gold < item.price) return false;
     if (item.kind === 'card') {
-      this.player.deck.push(makeCard(item.id, false));
+      this.addCardToDeck(makeCard(item.id, false));
     } else if (item.kind === 'relic') {
       if (!this.addRelic(item.id)) return false;
     } else {
@@ -1492,7 +1747,32 @@ export class RunState implements RunLike {
     }
     this.player.gold -= item.price;
     item.sold = true;
+    this.notifyItemPurchased(item.price);
     return true;
+  }
+
+  /** RelicModel.AfterItemPurchased hook (Maw Bank stops working once gold is spent). */
+  notifyItemPurchased(goldSpent: number): void {
+    for (const r of this.player.relics) {
+      const def = getRelicDef(r.defId);
+      if (def?.afterItemPurchased) def.afterItemPurchased(this, r, goldSpent);
+    }
+  }
+
+  /** RelicModel.AfterRoomEntered hook (Maw Bank, Venerable Tea Set ...). */
+  notifyRoomEntered(): void {
+    for (const r of this.player.relics) {
+      const def = getRelicDef(r.defId);
+      if (def?.afterRoomEntered) def.afterRoomEntered(this, r);
+    }
+  }
+
+  /** Current RunType of the room (for relic hooks such as Ember Tea / Bath Robes). */
+  roomTypeOf(room: RoomState | null): RoomType | null {
+    if (!room) return null;
+    if (room.type === 'combat') return room.combat.roomType as RoomType;
+    if (room.type === 'reward' && (room.roomType === 'monster' || room.roomType === 'elite' || room.roomType === 'boss')) return room.roomType;
+    return null;
   }
 
   removeCardAtShop(cardUid: number): boolean {
@@ -1545,6 +1825,45 @@ export class RunState implements RunLike {
   // -------------------------------------------------------------------------
   // Potions in combat
   // -------------------------------------------------------------------------
+  /** Whether a potion can be used outside combat (Foul Potion at a merchant / Fake Merchant). */
+  canUsePotionOutOfCombat(slot: number): boolean {
+    const potion = this.player.potions[slot];
+    if (!potion || potion.defId !== 'foul_potion') return false;
+    const room = this.room;
+    if (!room) return false;
+    if (room.type === 'shop') return true;
+    if (room.type === 'event' && room.event.id === 'FAKE_MERCHANT') {
+      const scene = room.event;
+      return !scene.finished && !scene.data?.startedFight;
+    }
+    return false;
+  }
+
+  /** Use a potion outside combat (Foul Potion: shop -> +100 Gold, Fake Merchant -> start fight). */
+  usePotionOutOfCombat(slot: number): boolean {
+    if (!this.canUsePotionOutOfCombat(slot)) return false;
+    const room = this.room!;
+    if (room.type === 'shop') {
+      this.player.potions[slot] = null;
+      this.gainGold(100);
+      return true;
+    }
+    if (room.type === 'event' && room.event.id === 'FAKE_MERCHANT') {
+      const scene = room.event;
+      if (scene.data?.startedFight) return false;
+      scene.data.startedFight = true;
+      this.player.potions[slot] = null;
+      const stock: { relicId: string; price: number; purchased: boolean }[] = scene.data.stock ?? [];
+      const relicIds = ['fake_merchants_rug', ...stock.filter((e) => !e.purchased).map((e) => e.relicId)];
+      this.startEventCombat(() => [{ id: 'fake_merchant_monster', slot: 'merchant' }], {
+        gold: 300,
+        relicIds,
+      });
+      return true;
+    }
+    return false;
+  }
+
   async usePotion(combat: Combat, slot: number, targetIndex?: number): Promise<boolean> {
     const potion = this.player.potions[slot];
     if (!potion || !combat.isInProgress || combat.phase !== 'player') return false;

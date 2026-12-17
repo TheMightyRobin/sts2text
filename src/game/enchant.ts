@@ -16,7 +16,15 @@ export type EnchantKind =
   | 'clone'
   | 'glam'
   | 'sown'
-  | 'slither';
+  | 'slither'
+  | 'spiral'
+  | 'steady'
+  | 'perfect_fit'
+  | 'sharp'
+  | 'nimble'
+  | 'corrupted'
+  | 'vigorous'
+  | 'souls_power';
 
 export const ENCHANT_NAMES: Record<EnchantKind, string> = {
   imbued: 'Imbued',
@@ -28,6 +36,14 @@ export const ENCHANT_NAMES: Record<EnchantKind, string> = {
   glam: 'Glam',
   sown: 'Sown',
   slither: 'Slither',
+  spiral: 'Spiral',
+  steady: 'Steady',
+  perfect_fit: 'Perfect Fit',
+  sharp: 'Sharp',
+  nimble: 'Nimble',
+  corrupted: 'Corrupted',
+  vigorous: 'Vigorous',
+  souls_power: "Soul's Power",
 };
 
 /** EnchantmentModel.CanEnchant + per-enchantment restrictions. */
@@ -42,6 +58,16 @@ export function canEnchantCard(card: CardInst, kind: EnchantKind): boolean {
       return cardHasTag(card, 'Defend');
     case 'instinct':
       return def.type === 'Attack';
+    case 'spiral':
+      return def.rarity === 'Basic' && (cardHasTag(card, 'Strike') || cardHasTag(card, 'Defend'));
+    case 'sharp':
+    case 'vigorous':
+    case 'corrupted':
+      return def.type === 'Attack';
+    case 'nimble':
+      return !!def.gainsBlock;
+    case 'souls_power':
+      return (def.keywords ?? []).includes('Exhaust') || !!def.upgradeAddKeywords?.includes('Exhaust');
     default:
       return true;
   }

@@ -28,6 +28,8 @@ export interface EventOptionView {
   textPage?: string;
   /** Option is shown but cannot be chosen (locked affordability / eligibility rows). */
   locked?: boolean;
+  /** Per-option display variables merged over the scene vars when rendering this option. */
+  vars?: Record<string, unknown>;
 }
 
 export interface EventScene {
@@ -39,7 +41,7 @@ export interface EventScene {
   finished: boolean;
   /** DynamicVar values substituted into the official texts. */
   vars: Record<string, unknown>;
-  /** Event-private state (rolled costs, counters …). */
+  /** Event-private state (rolled costs, counters …). Also `data.optionMeta` for per-option vars. */
   data: Record<string, any>;
   /** Event-local RNG (not part of the run's named streams). */
   rng: Rng;
@@ -64,6 +66,8 @@ export interface EventOptionDef {
   textKey?: string;
   textPage?: string;
   locked?: boolean;
+  /** Per-option display variables merged over the scene vars (The Future of Potions etc.). */
+  vars?: Record<string, unknown>;
   /** Handler; omitted means the option is locked. */
   run?: (ctx: EventCtx) => Promise<void> | void;
 }
@@ -136,7 +140,14 @@ export function makeEventCtx(run: any, scene: EventScene): EventCtx {
   };
   function refresh(): void {
     const opts = def.options(ctx);
-    scene.options = opts.map((o) => ({ key: o.key, textKey: o.textKey, textPage: o.textPage, locked: o.locked || !o.run }));
+    const meta = scene.data.optionMeta as Record<string, unknown>[] | undefined;
+    scene.options = opts.map((o, i) => ({
+      key: o.key,
+      textKey: o.textKey,
+      textPage: o.textPage,
+      locked: o.locked || !o.run,
+      ...(o.vars ? { vars: o.vars } : meta?.[i]?.vars ? { vars: meta[i]!.vars as Record<string, unknown> } : {}),
+    }));
     scene.finished = scene.options.length === 0;
   }
   return ctx;

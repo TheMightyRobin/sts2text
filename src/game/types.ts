@@ -65,8 +65,12 @@ export interface CardDef {
   tags?: CardTag[];
   /** Numeric parameters before upgrade. */
   base: Record<string, number>;
-  /** Applies upgrade deltas to a copy of base values. `cost` adjust is expressed via `upgradeCost`. */
-  upgrade?: (vals: Record<string, number>) => void;
+  /** Applies upgrade deltas to a copy of base values. `level` is the upgrade level being applied (1-based). */
+  upgrade?: (vals: Record<string, number>, level?: number) => void;
+  /** Maximum upgrade level (Dingy Dagger can be upgraded indefinitely). Defaults to 1 when `upgrade` exists. */
+  maxUpgradeLevel?: number;
+  /** Dynamic targeting (Mad Science's type is configured per card instance). */
+  targetFor?: (card: CardInst) => TargetType;
   /** New energy cost after upgrade (when a card gets cheaper instead of stronger). */
   upgradeCost?: number;
   /** Structured text fragments for card text rendering; evaluated with the (possibly upgraded) values. */
@@ -90,7 +94,6 @@ export interface CardDef {
   /** Whether the card can appear from random generation in combat (default true). */
   canBeGeneratedInCombat?: boolean;
   gainsBlock?: boolean;
-  /** True for cards whose play() needs no target picker (Self/AllEnemies/RandomEnemy). */
 }
 
 export interface PowerDef {
@@ -128,6 +131,8 @@ export interface PowerDef {
   afterSideTurnStart?: (c: any, p: any, side: Side, participants: any[]) => Promise<void> | void;
   afterSideTurnEnd?: (c: any, p: any, side: Side, participants: any[]) => Promise<void> | void;
   afterPlayerTurnStart?: (c: any, p: any) => Promise<void> | void;
+  /** Called right before the player draws their hand each turn (Hello World, Ancient-touched powers). */
+  beforeHandDraw?: (c: any, p: any) => Promise<void> | void;
   /** Called after the hand is drawn at the start of the player's turn (DrawCardsNextTurnPower). */
   afterHandDraw?: (c: any, p: any) => Promise<void> | void;
   /** Called right after the turn's energy is reset (EnergyNextTurnPower). */
@@ -153,6 +158,8 @@ export interface PowerDef {
   canPlay?: (c: any, p: any, card: CardInst) => string | null | undefined;
   /** Override where a played card goes instead of its default pile (Corruption). */
   modifyPlayResultPile?: (c: any, p: any, card: any, defaultPile: string) => string | null;
+  /** ImprovementPower: fires once when combat ends while the power is still on the player. */
+  onCombatEnd?: (run: any, p: any, won: boolean) => Promise<void> | void;
   /** Data for description rendering: {amount} is p.amount. */
   describesPower?: string; // power id used for keyword lookup (defaults to id)
 }
@@ -173,6 +180,10 @@ export interface RelicDef {
   beforeSideTurnEnd?: (c: any, r: any, side: Side, participants: any[]) => Promise<void> | void;
   /** Called right after the player's energy is reset at the start of a turn (Pael's Tears). */
   afterEnergyReset?: (c: any, r: any) => Promise<void> | void;
+  /** Called after the player's hand is drawn in the start phase (Fake Blood Vial, Bath Towel, Mr. Struggles). */
+  afterHandDraw?: (c: any, r: any) => Promise<void> | void;
+  /** Called before the player's side turn starts (Fake Happy Flower, Tormentous Collar). */
+  beforeSideTurnStart?: (c: any, r: any, side: Side, participants: any[]) => Promise<void> | void;
   modifyDamageAdditive?: (c: any, r: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
   modifyDamageMultiplicative?: (c: any, r: any, target: any, amount: number, props: number, dealer: any, card: any) => number;
   modifyBlockAdditive?: (c: any, r: any, target: any, amount: number, props: number, card: any) => number;
@@ -180,6 +191,8 @@ export interface RelicDef {
   afterBlockGained?: (c: any, r: any, creature: any, amount: number, props: number, card: any) => Promise<void> | void;
   /** Adjust the number of cards drawn at the start of the player's turn. */
   modifyHandDraw?: (c: any, r: any, count: number) => number;
+  /** Called after ModifyHandDraw actually changed the count (Pollinous Core resets its counter). */
+  afterModifyingHandDraw?: (c: any, r: any) => Promise<void> | void;
   /** Return false to prevent drawing (Fiddle). */
   shouldDraw?: (c: any, r: any, fromHandDraw: boolean) => boolean;
   /** Modify a card's energy cost during combat (Brilliant Scarf / Spiked Gauntlets). */
@@ -203,6 +216,24 @@ export interface RelicDef {
   onObtain?: (run: any, r: any) => Promise<void> | void;
   /** Called after resting at a rest site (restHeal). */
   onRest?: (run: any, r: any) => Promise<void> | void;
+  /** Called after the player enters a map room (RelicModel.AfterRoomEntered). */
+  afterRoomEntered?: (run: any, r: any) => Promise<void> | void;
+  /** Called after the player purchases a merchant item (Maw Bank). */
+  afterItemPurchased?: (run: any, r: any, goldSpent: number) => void;
+  /** Relic has no tradable value (RelicTrader / Ranwid). */
+  tradable?: boolean;
+  /** Called before the player's hand is drawn each turn (PollinousCore). */
+  beforeHandDraw?: (c: any, r: any) => Promise<void> | void;
+  /** Called after a carried card is added to the deck (Fresnel Lens, Bing Bong, Darkstone Periapt are handled in RunState). */
+  /** Called at the start of the turn before drawing, for turns after the first (History Course). */
+  afterAutoPrePlay?: (c: any, r: any) => Promise<void> | void;
+  /** Called when combat ends in victory for every relic (no-op holders allowed). */
+  /** Modify unblocked HP loss after block (The Boot). */
+  modifyHpLost?: (c: any, r: any, target: any, amount: number, props: number, dealer: any) => number | null | undefined;
+  /** Modify the hit count of multi-hit Attack cards (Thumbscrew). */
+  modifyAttackHitCount?: (c: any, r: any, card: any, hitCount: number) => number;
+  afterDamageGiven?: (c: any, r: any, dealer: any, result: any, props: number, target: any, card: any) => Promise<void> | void;
+  afterBlockBroken?: (c: any, r: any, target: any, breaker: any) => Promise<void> | void;
 }
 
 export type MonsterMoveFn = (c: any, m: any, targets: any[]) => Promise<void> | void;

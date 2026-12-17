@@ -326,42 +326,6 @@ registerEvent({
 });
 
 // ---------------------------------------------------------------------------
-// SUNKEN_STATUE — grab the Sword of Stone, or take gold and lose 7 HP
-// ---------------------------------------------------------------------------
-
-registerEvent({
-  id: 'SUNKEN_STATUE',
-  pools: ['overgrowth'],
-  calculateVars(ctx) {
-    const gold = 111 + ctx.rng.nextIntRange(-10, 11);
-    ctx.data.gold = gold;
-    ctx.vars.Gold = gold;
-    ctx.vars.HpLoss = 7;
-    ctx.vars.Relic = t('relic.sword_of_stone');
-  },
-  options() {
-    return [
-      {
-        key: 'GRAB_SWORD',
-        async run(c: EventCtx) {
-          await c.run.obtainRelic('sword_of_stone');
-          c.finish('GRAB_SWORD');
-        },
-      },
-      {
-        key: 'DIVE_INTO_WATER',
-        run(c: EventCtx) {
-          c.run.gainGold(c.data.gold as number);
-          c.run.damagePlayer(7);
-          if (c.run.isOver()) return;
-          c.finish('DIVE_INTO_WATER');
-        },
-      },
-    ];
-  },
-});
-
-// ---------------------------------------------------------------------------
 // TABLET_OF_TRUTH — smash it (+20 HP) or decipher it five times (Max HP for upgrades)
 // ---------------------------------------------------------------------------
 

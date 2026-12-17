@@ -114,6 +114,9 @@ describe('official localization data', () => {
         for (const id of CARD_IDS) {
           const def = getCardDef(id);
           // Keyword-only cards (curses/statuses like Ascender's Bane) have an official empty description.
+          // Mad Science's v0.111.1 template contains an unfillable "???" placeholder in every
+          // locale; its text comes from the local fx wording instead (see describe.ts).
+          if (id === 'mad_science') continue;
           const raw = officialGet(l.code, `${OFFICIAL_CARDS[id]}.description`);
           if (raw === undefined) {
             failures.push(`${l.code} ${id}: no official template`);

@@ -14,6 +14,7 @@ import { POTION_POOL } from './potions';
 
 registerRelic({
   id: 'burning_blood',
+  tradable: false,
   // BurningBlood.AfterCombatVictory: heal 6 if the owner is alive.
   async onCombatEnd(run, _r, won) {
     if (won && run.player.hp > 0) {

@@ -14,6 +14,8 @@ export interface MonsterDef {
   afterAddedToRoom?: (c: any, m: any) => Promise<void> | void;
   /** MonsterModel.AfterDeath: fired on surviving enemies when another enemy dies (Queen). */
   afterAllyDied?: (c: any, m: any, dead: any) => Promise<void> | void;
+  /** Fired after each enemy side turn end for living monsters (time-limited dummies escape). */
+  afterEnemyTurnEnd?: (c: any, m: any) => Promise<void> | void;
   /** Monster-level description fragments for the inspect view. */
   info?: Fx[];
 }
@@ -34,7 +36,7 @@ export interface EncounterDef {
 
 export interface PotionDef {
   id: string;
-  rarity: 'Common' | 'Uncommon' | 'Rare';
+  rarity: 'Common' | 'Uncommon' | 'Rare' | 'Event';
   target: 'self' | 'enemy' | 'none';
   fx: Fx[];
   use?: (ctx: { c: any; card?: any; target?: any; xValue?: number }) => Promise<void> | void;

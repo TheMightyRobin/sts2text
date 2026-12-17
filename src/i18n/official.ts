@@ -186,6 +186,36 @@ export const OFFICIAL_CARDS: Record<string, string> = {
   meteor_shower: 'METEOR_SHOWER',
   quadcast: 'QUADCAST',
   // (DIVINE_SHOT is not present in the v0.111.1 localization tables; falls back to the locale dict.)
+  // Event cards / curses / quests (Underdocks • Hive • Glory • Shared)
+  ultimate_strike: 'ULTIMATE_STRIKE',
+  ultimate_defend: 'ULTIMATE_DEFEND',
+  exterminate: 'EXTERMINATE',
+  squash: 'SQUASH',
+  feeding_frenzy: 'FEEDING_FRENZY',
+  mad_science: 'MAD_SCIENCE',
+  metamorphosis: 'METAMORPHOSIS',
+  enlightenment: 'ENLIGHTENMENT',
+  caltrops: 'CALTROPS',
+  clash: 'CLASH',
+  distraction: 'DISTRACTION',
+  dual_wield: 'DUAL_WIELD',
+  entrench: 'ENTRENCH',
+  hello_world: 'HELLO_WORLD',
+  outmaneuver: 'OUTMANEUVER',
+  rebound: 'REBOUND',
+  rip_and_tear: 'RIP_AND_TEAR',
+  stack: 'STACK',
+  normality: 'NORMALITY',
+  decay: 'DECAY',
+  regret: 'REGRET',
+  shame: 'SHAME',
+  doubt: 'DOUBT',
+  debt: 'DEBT',
+  bad_luck: 'BAD_LUCK',
+  clumsy: 'CLUMSY',
+  lantern_key: 'LANTERN_KEY',
+  spoils_map: 'SPOILS_MAP',
+
 };
 
 export const OFFICIAL_POWERS: Record<string, string> = {
@@ -295,6 +325,11 @@ export const OFFICIAL_POWERS: Record<string, string> = {
   energy_next_turn: 'ENERGY_NEXT_TURN_POWER',
   blur: 'BLUR_POWER',
   confused: 'CONFUSED_POWER',
+  strangle: 'STRANGLE_POWER',
+  curious: 'CURIOUS_POWER',
+  improvement: 'IMPROVEMENT_POWER',
+  battleworn_dummy_time_limit: 'BATTLEWORN_DUMMY_TIME_LIMIT_POWER',
+
 };
 
 export const OFFICIAL_RELICS: Record<string, string> = {
@@ -415,7 +450,39 @@ export const OFFICIAL_RELICS: Record<string, string> = {
   velvet_choker: 'VELVET_CHOKER',
   dusty_tome: 'DUSTY_TOME',
   black_blood: 'BLACK_BLOOD',
-  circlet: 'CIRCLET',
+  circlet: 'CIRCLET',  fresnel_lens: 'FRESNEL_LENS',
+  darkstone_periapt: 'DARKSTONE_PERIAPT',
+  dream_catcher: 'DREAM_CATCHER',
+  hand_drill: 'HAND_DRILL',
+  maw_bank: 'MAW_BANK',
+  the_boot: 'THE_BOOT',
+  lost_wisp: 'LOST_WISP',
+  big_mushroom: 'BIG_MUSHROOM',
+  fragrant_mushroom: 'FRAGRANT_MUSHROOM',
+  royal_poison: 'ROYAL_POISON',
+  chosen_cheese: 'CHOSEN_CHEESE',
+  tea_of_discourtesy: 'TEA_OF_DISCOURTESY',
+  bone_tea: 'BONE_TEA',
+  ember_tea: 'EMBER_TEA',
+  history_course: 'HISTORY_COURSE',
+  pollinous_core: 'POLLINOUS_CORE',
+  fake_anchor: 'FAKE_ANCHOR',
+  fake_blood_vial: 'FAKE_BLOOD_VIAL',
+  fake_happy_flower: 'FAKE_HAPPY_FLOWER',
+  fake_lees_waffle: 'FAKE_LEES_WAFFLE',
+  fake_mango: 'FAKE_MANGO',
+  fake_orichalcum: 'FAKE_ORICHALCUM',
+  fake_snecko_eye: 'FAKE_SNECKO_EYE',
+  fake_strike_dummy: 'FAKE_STRIKE_DUMMY',
+  fake_venerable_tea_set: 'FAKE_VENERABLE_TEA_SET',
+  fake_merchants_rug: 'FAKE_MERCHANTS_RUG',
+  daughter_of_the_wind: 'DAUGHTER_OF_THE_WIND',
+  mr_struggles: 'MR_STRUGGLES',
+  bing_bong: 'BING_BONG',
+  forgotten_soul: 'FORGOTTEN_SOUL',
+  wongos_mystery_ticket: 'WONGOS_MYSTERY_TICKET',
+  wongo_customer_appreciation_badge: 'WONGO_CUSTOMER_APPRECIATION_BADGE',
+
 };
 
 export const OFFICIAL_POTIONS: Record<string, string> = {
@@ -423,7 +490,9 @@ export const OFFICIAL_POTIONS: Record<string, string> = {
   block_potion: 'BLOCK_POTION',
   strength_potion: 'STRENGTH_POTION',
   swift_potion: 'SWIFT_POTION',
-  energy_potion: 'ENERGY_POTION',
+  energy_potion: 'ENERGY_POTION',  glowwater_potion: 'GLOWWATER_POTION',
+  foul_potion: 'FOUL_POTION',
+
 };
 
 export const OFFICIAL_MONSTERS: Record<string, string> = {
@@ -528,7 +597,12 @@ export const OFFICIAL_MONSTERS: Record<string, string> = {
   the_lost: 'THE_LOST',
   torch_head_amalgam: 'TORCH_HEAD_AMALGAM',
   turret_operator: 'TURRET_OPERATOR',
-  zapbot: 'ZAPBOT',
+  zapbot: 'ZAPBOT',  fake_merchant_monster: 'FAKE_MERCHANT_MONSTER',
+  mysterious_knight: 'MYSTERIOUS_KNIGHT',
+  battle_friend_v1: 'BATTLE_FRIEND_V1',
+  battle_friend_v2: 'BATTLE_FRIEND_V2',
+  battle_friend_v3: 'BATTLE_FRIEND_V3',
+
 };
 
 export const OFFICIAL_ENCOUNTERS: Record<string, string> = {

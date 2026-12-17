@@ -14,6 +14,7 @@ import {
 } from '../game/combat';
 import { getCardDef, getCharacterDef, getPotionDef } from '../game/registry';
 import { RunState, type MapNode, type RoomState } from '../game/run';
+import { revealCrystalSphere, sphereCount, sphereInProgress } from '../game/content/events_shared';
 import { VP } from '../game/types';
 import '../game/content';
 
@@ -652,6 +653,28 @@ export class GameApp {
         this.error(t('ui.unknownCommand', { cmd }));
         this.refresh();
       }
+      return;
+    }
+    // Event custom interactions: Crystal Sphere minigame reveal commands.
+    if (scene.id === 'CRYSTAL_SPHERE' && sphereInProgress(scene)) {
+      const m = /^(reveal|r|small|s)\s+(\d+)\s+(\d+)$/i.exec(`${cmd} ${arg}`.trim());
+      if (!m) {
+        this.info(t('event.crystal.reveal', { n: sphereCount(scene) }));
+        this.refresh();
+        return;
+      }
+      const before = sphereCount(scene);
+      const x = Number(m[2]);
+      const y = Number(m[3]);
+      const ok = revealCrystalSphere(run, scene, x, y, m[1]!.toLowerCase().startsWith('r'));
+      if (!ok) {
+        this.error(t('event.crystal.outOfRange'));
+        this.refresh();
+        return;
+      }
+      if (sphereCount(scene) > 0) this.state.message = t('event.crystal.cellRevealed', { n: before - sphereCount(scene) });
+      else this.ok(t('event.crystal.done'));
+      this.refresh();
       return;
     }
     let n = -1;
