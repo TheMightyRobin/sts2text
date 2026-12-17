@@ -25,21 +25,24 @@
 ## 里程碑 0 — 工具链 + 编译出 wasm（在 `.ref` 里，不动主项目）✅ 完成
 
 - [x] 0a 装 Rust：`rustup` 1.99.1 + `wasm32-unknown-unknown` + `wasm-bindgen-cli` 0.2.120（锁定 Cargo.lock 版本）；VS Build Tools 2022（MSVC 14.44）。
-- [x] 0b 编译：`cargo build --profile wasm-release --target wasm32-unknown-unknown -p sts2-workbench-wasm`
-      （首次用全量默认特性，4m13s；`wasm-bindgen --target web --omit-default-module-path` 产出
-      `sts2_workbench_wasm.js` + `sts2_workbench_wasm.d.ts` + `sts2_workbench_wasm_bg.wasm`）。
-- [x] 0c 记录体积：`_bg.wasm` = **33.7MB（32.1MiB）→ 超 Cloudflare 25MiB 单文件上限**；gzip 后 **8.7MB**。
-      结论：走预 gzip + 客户端 `DecompressionStream` 解压（照抄仓库 `wasmLoad.ts`）；可选优化：关 ppo/e2e 再砍体积。
-- **完成标准**：✅ `.js/.wasm/.d.ts` 三件套齐、体积有数、核心路由（start/state/action）API 已确认（`Workbench.call(method,route,body)`）。
+- [x] 0b 零 AI 编译：仅给 wasm crate 传 `--no-default-features` 不够（原 Cargo.toml 硬编码启用 `ppo`/`e2e`）。
+      已在本地 `.ref` 修改：`sts2-workbench-wasm/Cargo.toml` 的 sts2-workbench 依赖改为 `default-features = false`；
+      并修复上游关闭 `e2e` 后 2 处未加 cfg 的引用（`sts2-workbench/src/api.rs` 的 `live_start_faithful` 版本分支、`session_runmode.rs` 的 `autobattle_verdict` 的 `brain` 字段）。
+      构建：`cargo build --profile wasm-release --target wasm32-unknown-unknown -p sts2-workbench-wasm --no-default-features`；
+      `wasm-bindgen --target web --omit-default-module-path --out-dir src/engine/pkg --out-name sts2_workbench_wasm <wasm>`；
+      对 wasm-bindgen **处理后**的 `sts2_workbench_wasm_bg.wasm` 做 gzip（不是 target 里的原始 wasm）。
+- [x] 0c 体积：零 AI 原始 wasm **13.4MB（低于 25MiB 上限）**；gzip 后 **3.8MB**。主项目只提交
+      `src/engine/pkg/` 的 `.js` / `.d.ts` / `.wasm.gz`，由 `src/engine/wasmLoad.ts` 在浏览器/Node 侧用 `DecompressionStream` / `zlib` 解压。
+- **完成标准**：✅ `.js/.d.ts/.gz` 三件套齐、体积有数、核心路由（start/state/action）已验证（中文/英文两种显示语言）。
 
-## 里程碑 1 — 最小可玩 demo（主项目里跑通一局）
+## 里程碑 1 — 最小可玩 demo（主项目里跑通一局）✅ 完成
 
-- [ ] 1a 把 wasm 三件套拷进主项目（如 `src/wasm/pkg/`），`vite.config.ts` 加 alias（照抄它的 `resolve.alias`）。
-- [ ] 1b 写最小适配层 `src/engine/client.ts`：
-      `new Workbench(JSON.stringify({ lang: "zh" }))` → `call("POST","/api/live/start",…)`
-      → 循环 `call("GET","/api/live/state")` + `call("POST","/api/live/action",…)`。
-- [ ] 1c 用固定 seed 铁甲战士，在浏览器 console 里打印一局中文局面，能出牌、进战斗、结束回合、过战斗。
-- **完成标准**：浏览器里从 Neow 奖励打到第一个战斗结束（纯文字），`npx tsc --noEmit` 干净。
+- [x] 1a wasm 三件套在 `src/engine/pkg/`；`src/engine/client.ts` 直接相对导入，`vite.config.ts` 增加 `engine.html` 构建入口。
+- [x] 1b 适配层 `src/engine/client.ts`：`init` + `new Workbench({ lang: 'zh' })` → `start` / `state` / `action`，
+      解析 `{status, body}` 信封；`src/engine/wasmLoad.ts` 负责 gzip 嗅探与解压。
+- [x] 1c 固定 seed 铁甲战士（`E2E1`，A0）：无头脚本 `node tools/engine-smoke.mjs` 从涅奥→首战→奖励→回地图全通过；
+      临时浏览器页 `engine.html`（无头 Chrome 验证 `data-result="pass"`），`npx tsc --noEmit` 与 `npm run build` 干净。
+- **完成标准**：✅ 浏览器（`/engine.html`）与 Node 均能从 Neow 打到第一个战斗结束，中文局面文本正确。
 
 ## 里程碑 2 — 接入 xterm 前端（替换自研引擎）
 

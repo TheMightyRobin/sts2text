@@ -7,6 +7,12 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 8000,
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        engine: 'engine.html',
+      },
+    },
   },
   server: {
     host: '127.0.0.1',
