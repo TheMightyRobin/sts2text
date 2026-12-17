@@ -87,6 +87,11 @@ const DICT: Record<string, [zh: string, en: string] | string> = {
   'cardSelect.hint': ['输入编号选择卡牌{skip} · help', 'Type a number to pick a card{skip} · help'],
   'cardSelect.skip': [' · skip 跳过', ' · skip to skip'],
   'cardSelect.pickMany': ['需选 {min}-{max} 张', 'Pick {min}-{max} cards'],
+  'pager.list': [
+    '第 {page}/{pages} 页 · {from}-{to}/{total} · n 下一页 · p 上一页 · ↑↓/滚轮',
+    'Page {page}/{pages} · {from}-{to} of {total} · n next · p prev · ↑↓/wheel',
+  ],
+  'pager.inline': [' · n/p 翻页', ' · n/p pages'],
   'bundle.hint': ['输入编号选择卡包 · help', 'Type a number to choose a pack · help'],
   'gameOver.hint': ['Enter 或 new 开始新的一局 · deck · help', 'Enter or new for a new run · deck · help'],
   'generic.hint': ['输入编号选择 · help', 'Type a number to choose · help'],

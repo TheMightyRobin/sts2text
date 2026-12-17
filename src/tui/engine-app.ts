@@ -81,6 +81,8 @@ export class EngineApp {
       notice: '',
       overlay: null,
       pending: null,
+      listPage: 0,
+      listPages: 1,
       log: [],
     };
   }
@@ -144,7 +146,9 @@ export class EngineApp {
   // -------------------------------------------------------------------------
 
   onData(data: string): void {
-    // Ignore arrow/function key escape sequences so they don't type junk.
+    // Page through card lists / paged overlays with PageUp/PageDown/arrows.
+    if (this.handleNavKey(data)) return;
+    // Ignore remaining arrow/function key escape sequences so they don't type junk.
     if (data.startsWith('\x1b[') || data.startsWith('\x1bO')) return;
     for (const ch of data) {
       if (ch === '\r' || ch === '\n') {
@@ -164,6 +168,41 @@ export class EngineApp {
         this.onChange();
       }
     }
+  }
+
+  /** Mouse wheel / trackpad scroll: same paging as n / p. */
+  onWheel(deltaY: number): void {
+    if (!Number.isFinite(deltaY) || deltaY === 0) return;
+    this.pageBy(deltaY > 0 ? 1 : -1);
+  }
+
+  private handleNavKey(data: string): boolean {
+    if (data === '\x1b[6~' || data === '\x1b[B' || data === '\x1bOB') return this.pageBy(1);
+    if (data === '\x1b[5~' || data === '\x1b[A' || data === '\x1bOA') return this.pageBy(-1);
+    return false;
+  }
+
+  private pageBy(delta: number): boolean {
+    const v = this.view;
+    if (v.phase !== 'run' || !v.step) return false;
+    if (v.overlay) {
+      if (v.overlay.kind === 'help') return false;
+      v.overlay.page = Math.max(0, v.overlay.page + delta);
+      this.onChange();
+      return true;
+    }
+    if (v.pending) return false;
+    return this.turnListPage(delta);
+  }
+
+  private turnListPage(delta: number): boolean {
+    const decision = this.view.step?.decision;
+    if (decision !== 'card_select' && decision !== 'card_reward') return false;
+    this.view.listPage = Math.max(0, this.view.listPage + delta);
+    this.view.message = '';
+    this.view.tone = '';
+    this.onChange();
+    return true;
   }
 
   private handleEsc(): void {
@@ -356,6 +395,8 @@ export class EngineApp {
     this.view.step = null;
     this.view.pending = null;
     this.view.overlay = null;
+    this.view.listPage = 0;
+    this.view.listPages = 1;
     this.view.message = '';
     this.view.tone = '';
     this.view.notice = '';
@@ -442,6 +483,8 @@ export class EngineApp {
       v.step = step;
       v.pending = null;
       v.overlay = null;
+      v.listPage = 0;
+      v.listPages = 1;
       v.notice = '';
       v.log = [];
       v.tone = 'success';
@@ -491,6 +534,8 @@ export class EngineApp {
       }
       v.pending = null;
       v.overlay = null;
+      v.listPage = 0;
+      v.listPages = 1;
       v.tone = 'info';
       v.message = ui(target, 'msg.langChanged', { lang: target === 'zh' ? '简体中文' : 'English' });
     } catch (e) {
@@ -563,6 +608,8 @@ export class EngineApp {
     this.view.step = reply.step;
     this.view.pending = null;
     this.view.overlay = null;
+    this.view.listPage = 0;
+    this.view.listPages = 1;
     this.view.message = '';
     this.view.tone = '';
     // Append the engine's action label + state diff as the side-panel log.
@@ -752,6 +799,14 @@ export class EngineApp {
     const locale = this.view.locale;
     const s = this.stateOf();
     const cards: any[] = s.cards ?? [];
+    if (cmd === 'n' || cmd === 'next' || cmd === 'pagedown') {
+      this.turnListPage(1);
+      return;
+    }
+    if (cmd === 'p' || cmd === 'prev' || cmd === 'pageup') {
+      this.turnListPage(-1);
+      return;
+    }
     if (cmd === 'skip' || cmd === 's') {
       if (s.can_skip === false) {
         this.setError(ui(locale, 'msg.disabled'));
@@ -779,6 +834,14 @@ export class EngineApp {
     const min = Number(s.min_select ?? 1);
     const canSkip =
       s.can_skip === true || min === 0 || (s.options ?? []).some((o: any) => o.action === 'skip_select' && o.enabled !== false);
+    if (cmd === 'n' || cmd === 'next' || cmd === 'pagedown') {
+      this.turnListPage(1);
+      return;
+    }
+    if (cmd === 'p' || cmd === 'prev' || cmd === 'pageup') {
+      this.turnListPage(-1);
+      return;
+    }
     if (cmd === 'skip' || cmd === 's' || cmd === 'skip_select') {
       if (!canSkip) {
         this.setError(ui(locale, 'msg.disabled'));

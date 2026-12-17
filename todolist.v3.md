@@ -77,6 +77,9 @@
       易伤打击 6→9、虚弱打击 6→4；多敌人数值不同时追加“实际伤害：[1] x · [2] y”）。
       引擎补丁另注入 `targettype`/`hitcount`/`calculatedblock`/`gainsblock` 并修正 `choose_branch` 的 else 分支，
       解决 `SOVEREIGN_BLADE` 等模板在中文下回退英文（`Deal 10 damage.`）的问题；重编零 AI wasm。
+- [x] 选牌列表分页：`card_select`（锻造/移除/变化等）与 `card_reward` 按可用高度整张分页，底部显示
+      `第 x/y 页 · from-to/total · n 下一页 · p 上一页 · ↑↓/滚轮`；全局编号跨页保持，可直接输入编号选牌。
+      支持命令 `n`/`p`、PageDown/PageUp、↑↓ 与鼠标滚轮翻页（覆盖层 deck/log/relics 也支持滚轮），换步/新局重置页码。
 - 验证：无头 Chrome E2E 覆盖铁甲战士/故障机器人/储君/亡灵契约师（中文）与英文窄窗口：地图分栏/当前标记/图例/选项、
   遗物/球/星/奥斯提渲染、右侧记录与 `log` 覆盖层、刷新后从地图续档；`node tools/engine-smoke.mjs` 仍通过。
 

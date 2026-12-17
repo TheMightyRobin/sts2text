@@ -54,6 +54,16 @@ term.onData((data) => {
   app.onData(data);
 });
 
+// Wheel / trackpad scrolling turns pages in card lists and paged overlays.
+container.addEventListener(
+  'wheel',
+  (ev) => {
+    ev.preventDefault();
+    app.onWheel(ev.deltaY);
+  },
+  { passive: false },
+);
+
 term.onKey((e) => {
   if (e.domEvent.key === 'PageUp' || e.domEvent.key === 'PageDown' || e.domEvent.key === 'Tab') {
     e.domEvent.preventDefault();

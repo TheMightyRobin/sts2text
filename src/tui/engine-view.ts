@@ -40,6 +40,9 @@ export interface EngineView {
   notice: string;
   overlay: OverlayState | null;
   pending: EnginePending | null;
+  /** Page index / page count for paginated card lists (`card_select`, `card_reward`). */
+  listPage: number;
+  listPages: number;
   /** Action history accumulated from engine replies (shown in the side panel). */
   log: LogEntry[];
 }

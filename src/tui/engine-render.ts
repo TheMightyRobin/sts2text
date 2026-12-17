@@ -936,19 +936,122 @@ function paintMap(area: Area, step: Step, locale: Locale): void {
   paintMapChoices(area, choices, rowMap, locale);
 }
 
-function paintCardReward(area: Area, step: Step, locale: Locale): void {
+/** Rows a styled segment list occupies when emitted through `Area.segs` at width `w`. */
+function segsRows(segs: Seg[], w: number): number {
+  let rows = 1;
+  let cx = 0;
+  for (const seg of segs) {
+    for (const ch of String(seg.text ?? '')) {
+      if (ch === '\n') {
+        rows += 1;
+        cx = 0;
+        continue;
+      }
+      const cp = ch.codePointAt(0)!;
+      if (cp < 32) continue;
+      const cw = charWidth(cp);
+      if (cw === 0) continue;
+      if (cx + cw > w) {
+        rows += 1;
+        cx = 0;
+      }
+      cx += cw;
+    }
+  }
+  return rows;
+}
+
+/** Total rows `cardDetail` needs for one card (including the blank spacer after it). */
+function cardDetailHeight(card: any, locale: Locale, w: number, number: number): number {
+  const indent = 3;
+  const inner = Math.max(4, w - indent);
+  let rows = segsRows(cardHeadSegs(card, locale, { number }), w);
+  if (card.upgrade_preview?.description) {
+    rows += wrapText(`→ ${String(card.upgrade_preview.description).replace(/\n/g, ' / ')}`, inner).length;
+  }
+  if (card.description) {
+    rows += wrapText(String(card.description), inner).length;
+  }
+  return rows + 1;
+}
+
+/** Greedy page packing: each card is kept whole, at least one card per page. */
+function paginateByRows(heights: number[], capacity: number): number[][] {
+  const cap = Math.max(1, capacity);
+  const pages: number[][] = [];
+  let cur: number[] = [];
+  let used = 0;
+  for (let i = 0; i < heights.length; i++) {
+    const h = heights[i] ?? 1;
+    if (cur.length > 0 && used + h > cap) {
+      pages.push(cur);
+      cur = [];
+      used = 0;
+    }
+    cur.push(i);
+    used += h;
+  }
+  if (cur.length > 0) pages.push(cur);
+  return pages;
+}
+
+/**
+ * Page a list of detailed cards to fit the remaining area. Global card numbers
+ * stay stable across pages (so typing the printed number always works) and a
+ * footer shows the page range and navigation keys.
+ */
+function paintCardList(area: Area, view: EngineView, cards: any[], locale: Locale): void {
+  if (cards.length === 0) {
+    view.listPages = 1;
+    return;
+  }
+  const heights = cards.map((c, i) => cardDetailHeight(c, locale, area.w, i + 1));
+  const avail = Math.max(1, area.remaining);
+  let pages = paginateByRows(heights, avail);
+  // Need a row for the pager when the list spans more than one page.
+  if (pages.length > 1) pages = paginateByRows(heights, Math.max(1, avail - 1));
+  const totalPages = Math.max(1, pages.length);
+  const page = Math.min(Math.max(0, view.listPage), totalPages - 1);
+  view.listPage = page;
+  view.listPages = totalPages;
+  const indices = pages[page] ?? [];
+  for (const idx of indices) {
+    cardDetail(area, cards[idx], locale, { number: idx + 1 });
+    area.skip(1);
+  }
+  if (totalPages > 1) {
+    const first = (indices[0] ?? 0) + 1;
+    const last = (indices[indices.length - 1] ?? 0) + 1;
+    area.row = Math.max(0, area.h - 1);
+    area.segs([
+      {
+        text: ui(locale, 'pager.list', {
+          page: page + 1,
+          pages: totalPages,
+          from: first,
+          to: last,
+          total: cards.length,
+        }),
+        st: { fg: C.dim },
+      },
+    ]);
+  }
+}
+
+function paintCardReward(area: Area, view: EngineView, step: Step, locale: Locale): void {
   const s: EngineState = step.state ?? {};
   const cards: any[] = s.cards ?? [];
   area.segs([{ text: ui(locale, 'reward.goldLine', { gold: s.player?.gold ?? 0 }), st: { fg: C.gold } }]);
   area.skip(1);
-  for (let i = 0; i < cards.length; i++) {
-    cardDetail(area, cards[i], locale, { number: i + 1 });
-    area.skip(1);
+  if (cards.length === 0) {
+    area.line('（没有卡牌奖励）', { fg: C.dim });
+    view.listPages = 1;
+    return;
   }
-  if (cards.length === 0) area.line('（没有卡牌奖励）', { fg: C.dim });
+  paintCardList(area, view, cards, locale);
 }
 
-function paintCardSelect(area: Area, step: Step, locale: Locale): void {
+function paintCardSelect(area: Area, view: EngineView, step: Step, locale: Locale): void {
   const s: EngineState = step.state ?? {};
   const min = Number(s.min_select ?? 1);
   const max = Number(s.max_select ?? 1);
@@ -969,11 +1072,17 @@ function paintCardSelect(area: Area, step: Step, locale: Locale): void {
   area.skip(1);
 
   const cards: any[] = s.cards ?? [];
-  for (let i = 0; i < cards.length; i++) {
-    cardDetail(area, liveCard(cards[i], s, locale), locale, { number: i + 1 });
-    area.skip(1);
+  if (cards.length === 0) {
+    area.line(ui(locale, 'msg.noMoreCards'), { fg: C.dim });
+    view.listPages = 1;
+    return;
   }
-  if (cards.length === 0) area.line(ui(locale, 'msg.noMoreCards'), { fg: C.dim });
+  paintCardList(
+    area,
+    view,
+    cards.map((c) => liveCard(c, s, locale)),
+    locale,
+  );
 }
 
 function paintEvent(area: Area, step: Step, locale: Locale): void {
@@ -1103,10 +1212,10 @@ function paintMain(area: Area, view: EngineView, step: Step): void {
       paintMap(area, step, locale);
       break;
     case 'card_reward':
-      paintCardReward(area, step, locale);
+      paintCardReward(area, view, step, locale);
       break;
     case 'card_select':
-      paintCardSelect(area, step, locale);
+      paintCardSelect(area, view, step, locale);
       break;
     case 'event_choice':
       paintEvent(area, step, locale);
@@ -1168,6 +1277,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     const pageH = Math.max(1, h - 1);
     const pages = Math.max(1, Math.ceil(lines.length / pageH));
     const page = Math.min(Math.max(0, overlay.page), pages - 1);
+    overlay.page = page;
     for (const ln of lines.slice(page * pageH, (page + 1) * pageH)) area.line(ln.text, ln.st);
     area.row = h - 1;
     area.line(ui(locale, 'over.page', { page: page + 1, pages }), { fg: C.dim });
@@ -1188,6 +1298,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     const pageH = Math.max(1, h - 1);
     const pages = Math.max(1, Math.ceil(lines.length / pageH));
     const page = Math.min(Math.max(0, overlay.page), pages - 1);
+    overlay.page = page;
     const slice = lines.slice(page * pageH, (page + 1) * pageH);
     for (const ln of slice) {
       // single-line truncate per entry
@@ -1216,6 +1327,7 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
   const pageH = Math.max(1, h - 1);
   const pages = Math.max(1, Math.ceil(wrapped.length / pageH));
   const page = Math.min(Math.max(0, overlay.page), pages - 1);
+  overlay.page = page;
   for (const ln of wrapped.slice(page * pageH, (page + 1) * pageH)) {
     area.line(ln, { fg: C.fg });
   }
@@ -1310,7 +1422,7 @@ function hintFor(view: EngineView): string {
     case 'map_select':
       return ui(locale, 'map.hint');
     case 'card_reward':
-      return ui(locale, 'reward.hint', { skip: s.can_skip === false ? '' : ui(locale, 'reward.skipAllowed') });
+      return ui(locale, 'reward.hint', { skip: s.can_skip === false ? '' : ui(locale, 'reward.skipAllowed') }) + (view.listPages > 1 ? ui(locale, 'pager.inline') : '');
     case 'event_choice':
       return ui(locale, 'event.hint');
     case 'rest_site':
@@ -1320,7 +1432,7 @@ function hintFor(view: EngineView): string {
     case 'card_select': {
       const min = Number(s.min_select ?? 1);
       const canSkip = s.can_skip === true || min === 0 || (s.options ?? []).some((o: any) => o.action === 'skip_select' && o.enabled !== false);
-      return ui(locale, 'cardSelect.hint', { skip: canSkip ? ui(locale, 'cardSelect.skip') : '' });
+      return ui(locale, 'cardSelect.hint', { skip: canSkip ? ui(locale, 'cardSelect.skip') : '' }) + (view.listPages > 1 ? ui(locale, 'pager.inline') : '');
     }
     case 'bundle_select':
       return ui(locale, 'bundle.hint');
