@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 
-// Relative base so the built static site works from any path (e.g. GitHub Pages project sites)
-// or when opened directly from disk via a static server.
+// The site is served from the root of its custom domain, so assets use
+// root-relative URLs. This also keeps future static subpages (e.g. /about/)
+// able to reference the same /assets/ bundle.
 export default defineConfig({
-  base: './',
+  base: '/',
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 8000,

@@ -485,7 +485,7 @@ function enemyLine(area: Area, e: any, pos: number, locale: Locale): void {
   if (e.block) segs.push({ text: ` ⛨${e.block}`, st: { fg: C.cyan } });
   if (alive) {
     const intents = ((e.intents ?? []) as IntentLike[]).map((i) => intentText(i, locale)).join(' / ');
-    if (intents) segs.push({ text: `  意图 ${intents}`, st: { fg: C.red } });
+    if (intents) segs.push({ text: `  ${ui(locale, 'combat.intent')} ${intents}`, st: { fg: C.red } });
   }
   const powers = powerListText(e.powers as PowerLike[] | undefined, locale);
   if (powers) segs.push({ text: `  ${powers}`, st: { fg: C.purple } });

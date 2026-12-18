@@ -59,6 +59,7 @@ const DICT: Record<string, [zh: string, en: string] | string> = {
   'floor.label': ['第 {floor} 层 · {act}', 'Floor {floor} · {act}'],
   'combat.round': ['第 {round} 回合', 'Turn {round}'],
   'combat.enemies': ['敌人', 'Enemies'],
+  'combat.intent': ['意图', 'Intent'],
   'combat.you': ['你', 'You'],
   'combat.piles': ['抽牌堆 {draw} · 弃牌堆 {discard} · 消耗堆 {exhaust}', 'Draw {draw} · Discard {discard} · Exhaust {exhaust}'],
   'combat.hand': ['手牌', 'Hand'],

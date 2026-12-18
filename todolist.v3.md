@@ -157,6 +157,37 @@
 - **完成标准**：桌面端可全鼠标通关一局（含目标选择、选牌分页、商店、浮层）；手机竖屏可正常游玩且行动记录可点击显隐；
   `npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全绿。
 
+## 里程碑 6 — SEO 技术审计与首页优化（2026-12-18）
+
+- 初始审计问题：`index.html` 只有 JS 挂载点与一条 meta description（无静态正文/H1/canonical/OG/JSON-LD）；
+  `robots.txt`、`sitemap.xml`、favicon、OG 图均缺失；`wrangler.jsonc` 的
+  `not_found_handling: "single-page-application"` 让 `/robots.txt`、`/sitemap.xml`、`/about` 及任意不存在路径
+  都返回 200 的 `index.html`（软 404，且 robots/sitemap 实际不可用）；`viewport` 含
+  `maximum-scale=1.0, user-scalable=no` 影响移动可访问性；`vite.config.ts` 为 `base: './'` 不利于后续子页面；
+  无 OG/Twitter 卡片、结构化数据、图片 alt。
+- 首页：`index.html` 内联静态首页（英文主内容 + 中文简介），唯一 H1、title（58 字符）、
+  description（151 字符）、canonical `https://sts2text.aitoolmars.com/`、robots meta、OG/Twitter、
+  JSON-LD `WebSite` + `VideoGame` + `FAQPage`（7 问，页面文本与 schema 一致），四个目标关键词自然覆盖；
+  明确声明非官方同人项目、与 Mega Crit 无关，内容与实际功能一致（五角色/种子/进阶 0–20/自动存档/
+  回合开始快照/中英/键鼠与手机竖屏/附魔提示等）。静态首页为覆盖层，游戏终端保持挂载与原有逻辑不变；
+  点击「Play the Text Edition」隐藏首页、移除 `inert` 并聚焦终端；`?lang=en|zh`、`?play=1` 直接进入游戏。
+  引擎（3.9 MB gz WASM）延迟到进入游戏时才加载，首页阶段 0 个 wasm 请求；无脚本时显示 noscript 提示。
+- 技术：新增 `public/robots.txt`、`public/sitemap.xml`、`public/404.html`、`public/favicon.svg`、
+  `public/apple-touch-icon.png`、`public/og-cover.png`（1200×630，无头 Chrome 渲染）、
+  `public/screenshot-combat.webp`（1200×720 真实战斗截图，带 alt/宽高/懒加载）、`public/_headers`
+  （`/assets/*` immutable 长缓存，图片 1 天）；`wrangler.jsonc` 改为 `404-page`；
+  `vite.config.ts` `base: '/'`；移除 viewport 的禁止缩放；`main.ts` 接入首页进入/延迟启动；
+  修复战斗英文界面残留的中文「意图」标签（`combat.intent`）。
+- 未来页面评估（暂不创建）：`/about` 品牌与项目声明可做独立页；`/guides/` 可做玩法/角色/萌新指南，
+  搜索价值最高；`/cards/`、`/relics/` 数据量大，需按角色/类型分页并注意与官方 wiki 的重复内容；
+  `/changelog/` 适合作为更新日志聚合页，维护成本低。上线时各自独立静态 HTML、独立 title/description/
+  canonical、加入 sitemap，并在首页提供 `<a>` 链接；当前未创建任何未来路由，避免死链。
+- 验证：无头 Chrome 实测首页元数据/单 H1/JSON-LD FAQ 与可见文本一致/关键词覆盖/图片加载与 alt、
+  点击 CTA 后终端获焦且键盘可输入、战斗/地图/主页继续回到回合开始、`/?lang=en` 自动进入英文、
+  390×844 触屏首页无横向溢出且 CTA 可点击、移动端进入后触控栏单行；`wrangler dev` 实测
+  `/robots.txt` text/plain、`/sitemap.xml` application/xml、未知路径 404 + 自定义页、
+  `/assets/*` immutable 缓存头；`npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 通过。
+
 ## 验证命令
 
 ```bash

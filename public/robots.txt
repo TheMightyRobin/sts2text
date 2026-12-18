@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sts2text.aitoolmars.com/sitemap.xml

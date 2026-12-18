@@ -11,6 +11,10 @@ import type { Step } from './engine/client';
 
 const container = document.getElementById('terminal')!;
 const touchbar = document.getElementById('touchbar')!;
+const landingEl = document.getElementById('seo-home');
+const enterBtn = document.getElementById('enter-game') as HTMLButtonElement | null;
+const gameEl = document.getElementById('app');
+let landingOpen = !!landingEl && !landingEl.hidden;
 const BASE_FONT_SIZE = 15;
 const MIN_COMPACT_FONT_SIZE = 10;
 const MAX_COMPACT_FONT_SIZE = 14;
@@ -225,6 +229,7 @@ function updateTouchbar(): void {
 // ---------------------------------------------------------------------------
 
 function paint(): void {
+  if (landingOpen) return;
   if (term.cols < 40 || term.rows < 12) {
     updateTouchbar();
     return;
@@ -419,15 +424,54 @@ window.addEventListener('orientationchange', queueRelayout);
 window.visualViewport?.addEventListener('resize', queueRelayout);
 window.visualViewport?.addEventListener('scroll', queueRelayout);
 
-// Paint the loading screen immediately, then boot the WASM engine.
-requestAnimationFrame(() => {
+// ---------------------------------------------------------------------------
+// Static homepage overlay: hide it when the player enters the game.
+// The engine (3.9 MB compressed WASM) is only loaded after the player enters,
+// so the static homepage paints without downloading or compiling the engine.
+// ---------------------------------------------------------------------------
+
+let booted = false;
+
+function bootGame(): void {
+  if (booted) return;
+  booted = true;
+  requestAnimationFrame(() => {
+    relayout();
+    paint();
+    if (!isCoarsePointer() && !landingOpen) term.focus();
+  });
+  void app.init().then(() => {
+    relayout();
+    paint();
+    if (!isCoarsePointer() && !landingOpen) term.focus();
+  });
+}
+
+function enterGame(): void {
+  if (!landingOpen) return;
+  landingOpen = false;
+  if (landingEl) landingEl.hidden = true;
+  if (gameEl) {
+    gameEl.removeAttribute('inert');
+    gameEl.removeAttribute('aria-hidden');
+  }
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && landingEl?.contains(active)) active.blur();
   relayout();
-  if (!isCoarsePointer()) term.focus();
   paint();
+  if (!isCoarsePointer()) term.focus();
+  updateTouchbar();
+  bootGame();
+}
+
+enterBtn?.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  enterGame();
 });
 
-void app.init().then(() => {
-  relayout();
-  paint();
-  if (!isCoarsePointer()) term.focus();
-});
+// Direct links such as /?lang=en or /?lang=zh (and /?play=1) skip the homepage.
+{
+  const params = new URLSearchParams(location.search);
+  if (params.has('lang') || params.has('play')) enterGame();
+  else if (!landingOpen) bootGame();
+}

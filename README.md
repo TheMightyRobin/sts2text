@@ -44,6 +44,37 @@ npm run build
 npx wrangler deploy
 ```
 
+## SEO 与首页
+
+线上站点：<https://sts2text.aitoolmars.com/>
+
+- 首页 `index.html` 内联了完整的静态首页内容（唯一 H1、游戏介绍、玩法说明、功能列表、FAQ、中文简介、
+  页脚声明）与内联 CSS；不依赖 JavaScript 即可被抓取。默认打开 `/` 显示静态首页，点击
+  **Play the Text Edition** 进入游戏；`/?lang=en`、`/?lang=zh`、`/?play=1` 会跳过首页直接进入游戏。
+- 3.9 MB 压缩的 WASM 引擎延迟到进入游戏时才加载；首页本身不请求引擎。
+- 已配置：title、meta description、canonical、robots meta、Open Graph / Twitter Card、
+  JSON-LD（`WebSite` + `VideoGame` + `FAQPage`，FAQ 文本与页面一致）、favicon、apple-touch-icon。
+- `public/` 随构建复制到 `dist/`：`robots.txt`（允许抓取并声明 sitemap）、`sitemap.xml`、
+  `404.html`、`og-cover.png`（1200×630）、`screenshot-combat.webp`（真实游戏截图，带 alt/宽高/懒加载）、
+  `_headers`（`/assets/*` 长缓存 immutable）。
+- `wrangler.jsonc` 使用 `not_found_handling: "404-page"`：不存在的路径返回 **404 状态码**与自定义
+  404 页（带 `noindex, follow`），不再用 SPA 回退把所有路径都返回 200。
+- `vite.config.ts` 的 `base` 为 `/`（站点部署在自定义域名根路径），便于后续增加静态子页面。
+
+本地验证：
+
+```bash
+npm run build
+npx wrangler dev --port 8787 --ip 127.0.0.1   # 本地模拟 Cloudflare 静态资源
+curl -i http://127.0.0.1:8787/robots.txt
+curl -i http://127.0.0.1:8787/sitemap.xml
+curl -i http://127.0.0.1:8787/not-a-page       # 应为 404 + 自定义 404 页
+```
+
+部署后在 Google Search Console / Bing Webmaster Tools 提交
+`https://sts2text.aitoolmars.com/sitemap.xml`，并可用 `curl -I` 核对线上 `robots.txt`、
+`sitemap.xml`、`og-cover.png`、canonical 与页面源码。
+
 ## 操作
 
 启动后直接键入命令，回车执行；`Tab` 或 `Ctrl+C` 清空输入，`Esc` 关闭浮层 / 取消目标选择。
@@ -106,7 +137,9 @@ src/tui/             xterm 控制器与渲染：
   screen.ts            字符格缓冲、CJK 宽字符、换行、ANSI 输出、可点击热区
 src/main.ts          xterm 初始化、FitAddon/动态字号/视口适配、鼠标与触控输入、底部触控按钮栏
 tools/engine-smoke.mjs  Node 端引擎冒烟测试
-index.html / vite.config.ts / tsconfig.json
+index.html           静态首页（内联样式、SEO 内容、JSON-LD）+ #app 挂载点
+public/              robots.txt / sitemap.xml / 404.html / favicon.svg / og-cover.png / screenshot-combat.webp / _headers
+vite.config.ts / wrangler.jsonc / tsconfig.json
 ```
 
 
