@@ -4,7 +4,5 @@ dist/
 .DS_Store
 shot*.png
 
-.workbuddy/
-
 # Reference checkouts (spire-mentor etc.) — never committed
 .ref/
