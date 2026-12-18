@@ -11,10 +11,6 @@ import type { Step } from './engine/client';
 
 const container = document.getElementById('terminal')!;
 const touchbar = document.getElementById('touchbar')!;
-const landingEl = document.getElementById('seo-home');
-const enterBtn = document.getElementById('enter-game') as HTMLButtonElement | null;
-const gameEl = document.getElementById('app');
-let landingOpen = !!landingEl && !landingEl.hidden;
 const BASE_FONT_SIZE = 15;
 const MIN_COMPACT_FONT_SIZE = 10;
 const MAX_COMPACT_FONT_SIZE = 14;
@@ -228,8 +224,19 @@ function updateTouchbar(): void {
 // Frame painting
 // ---------------------------------------------------------------------------
 
+const TITLE_EN = 'Play Slay the Spire 2 Text Edition Online — STS2Text';
+const TITLE_ZH = '杀戮尖塔 2 文字版在线玩 — STS2Text';
+
+function syncDocumentLocale(): void {
+  const en = app.view.locale === 'en';
+  const lang = en ? 'en' : 'zh-CN';
+  if (document.documentElement.lang !== lang) document.documentElement.lang = lang;
+  const title = en ? TITLE_EN : TITLE_ZH;
+  if (document.title !== title) document.title = title;
+}
+
 function paint(): void {
-  if (landingOpen) return;
+  syncDocumentLocale();
   if (term.cols < 40 || term.rows < 12) {
     updateTouchbar();
     return;
@@ -425,9 +432,8 @@ window.visualViewport?.addEventListener('resize', queueRelayout);
 window.visualViewport?.addEventListener('scroll', queueRelayout);
 
 // ---------------------------------------------------------------------------
-// Static homepage overlay: hide it when the player enters the game.
-// The engine (3.9 MB compressed WASM) is only loaded after the player enters,
-// so the static homepage paints without downloading or compiling the engine.
+// Boot: /play is the game entry (the static landing pages at / and /zh link
+// here, optionally with ?lang=en or ?lang=zh). The engine is loaded immediately.
 // ---------------------------------------------------------------------------
 
 let booted = false;
@@ -435,43 +441,14 @@ let booted = false;
 function bootGame(): void {
   if (booted) return;
   booted = true;
-  requestAnimationFrame(() => {
-    relayout();
-    paint();
-    if (!isCoarsePointer() && !landingOpen) term.focus();
-  });
-  void app.init().then(() => {
-    relayout();
-    paint();
-    if (!isCoarsePointer() && !landingOpen) term.focus();
-  });
-}
-
-function enterGame(): void {
-  if (!landingOpen) return;
-  landingOpen = false;
-  if (landingEl) landingEl.hidden = true;
-  if (gameEl) {
-    gameEl.removeAttribute('inert');
-    gameEl.removeAttribute('aria-hidden');
-  }
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && landingEl?.contains(active)) active.blur();
   relayout();
   paint();
   if (!isCoarsePointer()) term.focus();
-  updateTouchbar();
-  bootGame();
+  void app.init().then(() => {
+    relayout();
+    paint();
+    if (!isCoarsePointer()) term.focus();
+  });
 }
 
-enterBtn?.addEventListener('click', (ev) => {
-  ev.preventDefault();
-  enterGame();
-});
-
-// Direct links such as /?lang=en or /?lang=zh (and /?play=1) skip the homepage.
-{
-  const params = new URLSearchParams(location.search);
-  if (params.has('lang') || params.has('play')) enterGame();
-  else if (!landingOpen) bootGame();
-}
+bootGame();

@@ -13,13 +13,23 @@
 
 ```bash
 npm install
-npm run dev        # 本地开发服务器（默认 http://127.0.0.1:5173）
-npm run build      # 类型检查 + 产出 dist/ 静态站点（base: './'，可放任意子路径）
+npm run dev        # 本地开发服务器（默认 http://127.0.0.1:5173，支持 /zh /play 干净路径）
+npm run build      # 类型检查 + 产出 dist/ 多页静态站点（base: '/'）
 npm run preview    # 预览构建产物
 npm test           # Node 冒烟测试：加载 wasm，跑通铁甲战士 涅奥→首战→奖励→地图
 ```
 
-支持语言：简体中文 / English（默认中文，可用 `?lang=en` 或界面内 `lang zh|en` 切换）。
+支持语言：简体中文 / English（默认中文，可用 `/play?lang=en|zh` 或界面内 `lang zh|en` 切换）。
+
+站点路由（多页静态站）：
+
+| 路径 | 内容 |
+| --- | --- |
+| `/` | 英文落地页（静态 HTML，不加载 JS 引擎；右上角 GitHub 仓库链接 + 中文切换，CTA → `/play?lang=en`） |
+| `/zh` | 中文落地页（静态 HTML，右上角 GitHub 仓库链接 + English 切换，CTA → `/play?lang=zh`） |
+| `/play` | 实际游戏页（xterm + WASM 引擎；`?lang=en` / `?lang=zh` 决定初始语言，游戏内切换语言会同步更新 URL） |
+
+旧链接 `/?lang=en|zh`、`/?play=1` 会在落地页脚本中自动跳转到 `/play`（保留语言）。
 
 卡牌附魔（如华彩、锋利、灵巧等）会在牌组、卡牌奖励/选牌、商店与战斗手牌中以紫色 `✦附魔名` 标出，
 并在详情行显示效果说明（中英文，如 `✦ 华彩：这张牌每场战斗能够重放一次。`）。
@@ -46,26 +56,37 @@ npx wrangler deploy
 
 ## SEO 与首页
 
-线上站点：<https://sts2text.aitoolmars.com/>
+线上站点：<https://sts2text.aitoolmars.com/>（GitHub 仓库 `TheMightyRobin/sts2text` 的 About → Website 也指向这里）
 
-- 首页 `index.html` 内联了完整的静态首页内容（唯一 H1、游戏介绍、玩法说明、功能列表、FAQ、中文简介、
-  页脚声明）与内联 CSS；不依赖 JavaScript 即可被抓取。默认打开 `/` 显示静态首页，点击
-  **Play the Text Edition** 进入游戏；`/?lang=en`、`/?lang=zh`、`/?play=1` 会跳过首页直接进入游戏。
-- 3.9 MB 压缩的 WASM 引擎延迟到进入游戏时才加载；首页本身不请求引擎。
-- 已配置：title、meta description、canonical、robots meta、Open Graph / Twitter Card、
-  JSON-LD（`WebSite` + `VideoGame` + `FAQPage`，FAQ 文本与页面一致）、favicon、apple-touch-icon。
-- `public/` 随构建复制到 `dist/`：`robots.txt`（允许抓取并声明 sitemap）、`sitemap.xml`、
-  `404.html`、`og-cover.png`（1200×630）、`screenshot-combat.webp`（真实游戏截图，带 alt/宽高/懒加载）、
-  `_headers`（`/assets/*` 长缓存 immutable）。
-- `wrangler.jsonc` 使用 `not_found_handling: "404-page"`：不存在的路径返回 **404 状态码**与自定义
-  404 页（带 `noindex, follow`），不再用 SPA 回退把所有路径都返回 200。
-- `vite.config.ts` 的 `base` 为 `/`（站点部署在自定义域名根路径），便于后续增加静态子页面。
+- `/` 英文落地页与 `/zh` 中文落地页均为**纯静态 HTML**（不加载游戏 JS/WASM，首页阶段 0 个引擎请求），
+  各自拥有独立的 title、meta description、唯一 H1、canonical、OG / Twitter Card、JSON-LD
+  （`WebSite` + `VideoGame` + `FAQPage`，FAQ 文本与页面可见内容一致）、`hreflang` 互链
+  （`en` ↔ `zh-CN` + `x-default`）；英文覆盖目标关键词 Slay the Spire 2 Text Game / Browser Game /
+  Text Edition / Online，中文覆盖「杀戮尖塔 2 文字版 / 网页版 / 在线玩」。
+  内容包含游戏介绍、玩法说明、功能列表、FAQ、非官方声明与 GitHub 仓库链接，与实际实现一致。
+- `/play` 为游戏页，独立 title/description/canonical（`https://sts2text.aitoolmars.com/play`），
+  `?lang=en|zh` 切换初始界面语言并持久化到 `localStorage`；页内 `lang` 命令切换时通过
+  `history.replaceState` 同步 `?lang=`，同时更新 `<html lang>` 与 `document.title`。
+- 两个落地页右上角都有指向 GitHub 仓库 `https://github.com/TheMightyRobin/sts2text` 的链接；
+  `/` 右上角「中文」→ `/zh`，`/zh` 右上角「English」→ `/`，两页 CTA 分别指向 `/play?lang=en` 与 `/play?lang=zh`。
+- `public/` 随构建复制到 `dist/`：`robots.txt`（允许抓取并声明 sitemap）、`sitemap.xml`
+  （`/`、`/zh` 带 hreflang 交替链接，`/play`）、`404.html`（`noindex, follow`，含中英文与游玩入口）、
+  `og-cover.png`（1200×630）、`screenshot-combat.webp`（真实游戏截图，带 alt/宽高/懒加载）、
+  `_headers`（`/assets/*` 一年 immutable 长缓存，图片 1 天）。
+- `vite.config.ts`：`base: '/'`、`appType: 'mpa'`，多 HTML 入口 `index.html` / `zh.html` / `play.html`，
+  开发/预览中间件将 `/zh`、`/play` 重写到对应 `.html`；`src/landing.css` 为落地页共享样式（构建后哈希长缓存）。
+- `wrangler.jsonc`：`assets.html_handling: "auto-trailing-slash"`（`/zh`、`/play` 提供干净 URL，
+  `/zh/`、`/play/` 307 回无斜杠地址）+ `not_found_handling: "404-page"`（未知路径返回 404 状态码与自定义 404 页，
+  不再用 SPA 回退把所有路径都返回 200）。
 
 本地验证：
 
 ```bash
 npm run build
 npx wrangler dev --port 8787 --ip 127.0.0.1   # 本地模拟 Cloudflare 静态资源
+curl -i http://127.0.0.1:8787/                 # 英文落地页 200
+curl -i http://127.0.0.1:8787/zh               # 中文落地页 200
+curl -i http://127.0.0.1:8787/play             # 游戏页 200
 curl -i http://127.0.0.1:8787/robots.txt
 curl -i http://127.0.0.1:8787/sitemap.xml
 curl -i http://127.0.0.1:8787/not-a-page       # 应为 404 + 自定义 404 页
@@ -73,7 +94,7 @@ curl -i http://127.0.0.1:8787/not-a-page       # 应为 404 + 自定义 404 页
 
 部署后在 Google Search Console / Bing Webmaster Tools 提交
 `https://sts2text.aitoolmars.com/sitemap.xml`，并可用 `curl -I` 核对线上 `robots.txt`、
-`sitemap.xml`、`og-cover.png`、canonical 与页面源码。
+`sitemap.xml`、`/zh`、`/play`、`og-cover.png`、canonical 与页面源码。
 
 ## 操作
 
@@ -137,7 +158,10 @@ src/tui/             xterm 控制器与渲染：
   screen.ts            字符格缓冲、CJK 宽字符、换行、ANSI 输出、可点击热区
 src/main.ts          xterm 初始化、FitAddon/动态字号/视口适配、鼠标与触控输入、底部触控按钮栏
 tools/engine-smoke.mjs  Node 端引擎冒烟测试
-index.html           静态首页（内联样式、SEO 内容、JSON-LD）+ #app 挂载点
+index.html          英文落地页（纯静态 SEO 内容、JSON-LD、GitHub 链接与 /zh 切换，CTA → /play?lang=en）
+zh.html             中文落地页（纯静态中文 SEO 内容、JSON-LD、GitHub 链接与 English 切换，CTA → /play?lang=zh）
+play.html           游戏页（#app 挂载点，加载 src/main.ts）
+src/landing.css     落地页共享样式（Vite 构建为 /assets/landing-<hash>.css）
 public/              robots.txt / sitemap.xml / 404.html / favicon.svg / og-cover.png / screenshot-combat.webp / _headers
 vite.config.ts / wrangler.jsonc / tsconfig.json
 ```

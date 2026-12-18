@@ -188,6 +188,26 @@
   `/robots.txt` text/plain、`/sitemap.xml` application/xml、未知路径 404 + 自定义页、
   `/assets/*` immutable 缓存头；`npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 通过。
 
+## 里程碑 6b — 页面路由拆分与 GitHub 入口（2026-12-18）
+
+- GitHub 仓库 `TheMightyRobin/sts2text` 的 About → Website 设置为 `https://sts2text.aitoolmars.com/`
+  （`PATCH /repos/...` 更新 homepage，同时更新 description 与 topics）。
+- 站点拆成三个页面：
+  - `/`（`index.html`）：英文落地页，纯静态 HTML/CSS，不加载游戏 JS/WASM；右上角 GitHub 仓库链接 + 中文切换，
+    CTA 指向 `/play?lang=en`。
+  - `/zh`（`zh.html`）：中文落地页，独立 title/description/canonical/OG/JSON-LD/FAQ 与 `lang="zh-CN"`，
+    右上角 GitHub 仓库链接 + English 切换，CTA 指向 `/play?lang=zh`；与 `/` 通过 hreflang 互链。
+  - `/play`（`play.html`）：实际游戏页（xterm + WASM），`?lang=en|zh` 决定初始语言并写入 localStorage；
+    游戏内 `lang` 命令切换后同步更新 URL 查询参数、`<html lang>` 与 `document.title`。
+  - 旧链接 `/?lang=en|zh`、`/?play=1` 由落地页内联脚本跳转到 `/play`。
+- 落地页共享样式抽到 `src/landing.css`；`vite.config.ts` 多入口（`index/zh/play.html`）、`appType: 'mpa'`、
+  开发/预览中间件重写 `/zh`、`/play`；`wrangler.jsonc` 增加 `html_handling: "auto-trailing-slash"`。
+- `public/sitemap.xml` 增加 `/zh`（含 hreflang）与 `/play`；`public/404.html` 提供中英文与游玩入口。
+- 验证：无头 Chrome 35/35 项通过（两页元数据/单 H1/hreflang/GitHub 链接位于右上角/CTA 目标/无 JS 包与 wasm 请求/
+  中文切换点击 → `/zh` → 中文游戏、英文 CTA → `/play?lang=en` 英文游戏、游戏内切换语言 URL 同步、
+  旧链接跳转、390×844 移动端无横向溢出且 GitHub 与语言按钮仍在顶部右侧）；`wrangler dev` 实测
+  `/` `/zh` `/play` 200、`/zh/` `/play/` 307、未知路径 404、robots/sitemap MIME 正常；`tsc`、`build`、`engine-smoke` 通过。
+
 ## 验证命令
 
 ```bash

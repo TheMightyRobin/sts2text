@@ -78,6 +78,25 @@ function storageRemove(key: string): void {
   }
 }
 
+/** Locale requested by /play?lang=en|zh, then the saved preference, then Chinese. */
+function readInitialLocale(): Locale {
+  const query = new URLSearchParams(location.search).get('lang');
+  if (query !== null && query.trim() !== '') return normalizeLocale(query);
+  return normalizeLocale(storageGet(LANG_KEY) ?? 'zh');
+}
+
+/** Reflect the active language in the address bar so /play?lang=en|zh is shareable. */
+function syncLangParam(locale: Locale): void {
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.get('lang') === locale) return;
+    url.searchParams.set('lang', locale);
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  } catch {
+    /* history may be unavailable in sandboxed frames */
+  }
+}
+
 function errText(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
@@ -95,7 +114,7 @@ export class EngineApp {
     this.view = {
       phase: 'loading',
       fatalError: '',
-      locale: 'zh',
+      locale: readInitialLocale(),
       setup,
       step: null,
       input: '',
@@ -122,6 +141,8 @@ export class EngineApp {
     const query = new URLSearchParams(location.search).get('lang');
     const locale = normalizeLocale(query ?? storageGet(LANG_KEY) ?? 'zh');
     this.view.locale = locale;
+    if (query !== null) storageSet(LANG_KEY, locale);
+    syncLangParam(locale);
     try {
       const engine = await Sts2Engine.load(locale);
       this.engine = engine;
@@ -787,6 +808,7 @@ export class EngineApp {
     if (!this.engine) {
       this.view.locale = target;
       storageSet(LANG_KEY, target);
+      syncLangParam(target);
       this.onChange();
       return;
     }
@@ -805,6 +827,7 @@ export class EngineApp {
       this.engine = next;
       v.locale = target;
       storageSet(LANG_KEY, target);
+      syncLangParam(target);
       if (restored) {
         v.phase = 'run';
         v.step = restored;

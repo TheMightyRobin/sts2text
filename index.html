@@ -11,6 +11,9 @@
     <meta name="description" content="Play the Slay the Spire 2 Text Edition online — a free, unofficial terminal-style browser game with real spire-mentor rules, auto-save and mobile play." />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="canonical" href="https://sts2text.aitoolmars.com/" />
+    <link rel="alternate" hreflang="en" href="https://sts2text.aitoolmars.com/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://sts2text.aitoolmars.com/zh" />
+    <link rel="alternate" hreflang="x-default" href="https://sts2text.aitoolmars.com/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
@@ -59,7 +62,7 @@
       "@id": "https://sts2text.aitoolmars.com/#game",
       "name": "Slay the Spire 2 Text Edition",
       "alternateName": "Slay the Spire 2 Text Game",
-      "url": "https://sts2text.aitoolmars.com/",
+      "url": "https://sts2text.aitoolmars.com/play?lang=en",
       "description": "A free, unofficial Slay the Spire 2 text game playable online in the browser. Terminal-style interface powered by the open-source spire-mentor Rust/WebAssembly rules engine, with five characters, seeded runs, Ascension 0–20, auto-save, and English/Chinese support.",
       "genre": [
         "Roguelike deck-building",
@@ -152,164 +155,60 @@
 }
     </script>
 
-    <style>
-      /* Static homepage styles: keep the landing content fast without waiting for the app bundle. */
-      :root {
-        --bg: #0a0a0a;
-        --panel: #12100c;
-        --panel-2: #17140f;
-        --ink: #ebdfca;
-        --body: #d5c9b5;
-        --muted: #a99e8c;
-        --gold: #e6b84c;
-        --gold-dim: #c4a463;
-        --line: #353028;
-        --red: #e07a6a;
-        --green: #8fc97d;
-        --cyan: #7fc8d4;
-        --purple: #c29be0;
-        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
-        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      }
-      * { box-sizing: border-box; }
-      .seo-home {
-        position: fixed;
-        inset: 0;
-        z-index: 100;
-        overflow-y: auto;
-        overflow-x: hidden;
-        overscroll-behavior: contain;
-        background: radial-gradient(1100px 620px at 18% -8%, #211b13 0%, rgba(10, 10, 10, 0) 62%), var(--bg);
-        color: var(--ink);
-        font-family: var(--sans);
-        font-size: 16px;
-        line-height: 1.65;
-        -webkit-font-smoothing: antialiased;
-        text-rendering: optimizeLegibility;
-        scroll-behavior: smooth;
-        touch-action: manipulation;
-      }
-      .seo-home[hidden] { display: none !important; }
-      .seo-home a { color: var(--gold); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-      .seo-home a:hover { color: #f5d07a; }
-      .seo-home a:focus-visible,
-      .seo-home button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
-      .seo-wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 56px; }
-      .noscript { margin: 16px 0 0; padding: 10px 12px; border: 1px solid #7a5c2a; border-radius: 8px; background: #241c10; color: #f2d79a; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
-      .seo-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
-      .brand { font-family: var(--mono); font-weight: 700; font-size: 18px; letter-spacing: .02em; color: var(--ink) !important; text-decoration: none !important; white-space: nowrap; }
-      .brand span { color: var(--gold); }
-      .seo-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-family: var(--mono); font-size: 13px; }
-      .seo-nav a { color: var(--muted); text-decoration: none; padding: 8px 0; }
-      .seo-nav a:hover { color: var(--gold); }
+    <script>
+      // Backward compatibility: old direct-play links on the root page move to /play.
+      (function () {
+        var p = new URLSearchParams(location.search);
+        if (!p.has('play') && !p.has('lang')) return;
+        var raw = (p.get('lang') || '').toLowerCase();
+        var lang = raw.indexOf('en') === 0 ? 'en' : raw ? 'zh' : p.get('play') === 'en' ? 'en' : p.get('play') === 'zh' ? 'zh' : '';
+        location.replace('/play' + (lang ? '?lang=' + lang : ''));
+      })();
+    </script>
 
-      .seo-hero { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr); gap: 40px; align-items: center; padding: 60px 0 42px; }
-      .eyebrow { margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-dim); }
-      .seo-hero h1 { margin: 14px 0 18px; font-family: var(--mono); font-size: clamp(30px, 4.4vw, 48px); line-height: 1.12; letter-spacing: -0.02em; color: #fff4e2; text-wrap: balance; }
-      .lede { margin: 0; max-width: 62ch; font-size: 17px; color: var(--body); }
-      .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 0; }
-      .cta { appearance: none; -webkit-appearance: none; border: 1px solid #f2cc6c; border-radius: 8px; min-height: 52px; padding: 14px 24px; font-family: var(--mono); font-size: 16px; font-weight: 700; color: #1a1409; background: var(--gold); box-shadow: 0 8px 28px rgba(230, 184, 76, .18); cursor: pointer; touch-action: manipulation; }
-      .cta:hover { background: #f0c65e; }
-      .cta:active { transform: translateY(1px); }
-      .ghost { display: inline-flex; align-items: center; min-height: 52px; padding: 0 18px; border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 13px; color: var(--ink) !important; text-decoration: none !important; background: rgba(20, 17, 13, .6); }
-      .ghost:hover { border-color: var(--gold-dim); color: var(--gold) !important; }
-      .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; padding: 0; }
-      .chips li { font-family: var(--mono); font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; background: rgba(18, 16, 12, .7); }
-      .disclaimer { margin: 18px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); max-width: 60ch; }
-
-      .hero-card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #16130e, #0d0b08); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
-      .hero-card-bar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: #191510; }
-      .hero-card-bar .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a4237; flex: 0 0 auto; }
-      .hero-card-title { margin-left: 8px; color: var(--muted); font-size: 11px; letter-spacing: .04em; }
-      .hero-pre { margin: 0; padding: 18px 16px 20px; overflow-x: auto; color: var(--ink); font: inherit; white-space: pre; }
-      .t-gold { color: var(--gold); } .t-dim { color: #8f8574; } .t-red { color: var(--red); } .t-cyan { color: var(--cyan); } .t-purple { color: var(--purple); } .t-ink { color: #fff4e2; font-weight: 700; }
-      .t-cursor { color: var(--gold); animation: blink 1.2s steps(1) infinite; }
-      @keyframes blink { 50% { opacity: 0; } }
-
-      .shot { margin: 8px 0 0; }
-      .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 18px 50px rgba(0, 0, 0, .4); }
-      .shot figcaption { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
-
-      .seo-section { padding: 36px 0 8px; margin-top: 36px; border-top: 1px solid var(--line); }
-      .seo-section h2 { margin: 0 0 14px; font-family: var(--mono); font-size: clamp(22px, 3vw, 30px); line-height: 1.22; letter-spacing: -0.015em; color: #fff4e2; text-wrap: balance; }
-      .seo-section h3 { margin: 22px 0 6px; font-size: 16.5px; line-height: 1.4; color: #f4e8d4; }
-      .seo-section p { margin: 0 0 12px; max-width: 80ch; color: var(--body); }
-      .seo-section a { overflow-wrap: anywhere; }
-      .feature-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 18px 0 4px; padding: 0; }
-      .feature-grid li { padding: 15px 16px; border: 1px solid var(--line); border-radius: 10px; background: rgba(18, 16, 12, .72); }
-      .feature-grid strong { display: block; margin-bottom: 5px; font-family: var(--mono); font-size: 12.5px; letter-spacing: .02em; color: var(--gold); }
-      .feature-grid span { font-size: 14px; line-height: 1.6; color: #cfc3ae; }
-      .steps { margin: 12px 0 16px; padding-left: 20px; color: var(--body); }
-      .steps li { margin: 0 0 8px; padding-left: 4px; }
-      .steps strong { color: #f4e8d4; }
-      .faq-item { padding: 16px 0; border-top: 1px solid #26221b; }
-      .faq-item:first-of-type { border-top: 0; padding-top: 6px; }
-      .faq-item h3 { margin: 0 0 6px; font-size: 16.5px; color: #f7ecd9; }
-      .faq-item p { margin: 0; font-size: 15px; color: var(--body); }
-      .lang-zh { font-family: var(--sans); }
-      .seo-footer { margin-top: 40px; padding: 24px 0 8px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.7; color: var(--muted); }
-      .seo-footer p { margin: 0 0 10px; max-width: 88ch; }
-      .seo-footer a { color: var(--gold-dim); }
-      .seo-footer a:hover { color: var(--gold); }
-
-      @media (max-width: 860px) {
-        .seo-hero { grid-template-columns: 1fr; gap: 26px; padding: 36px 0 28px; }
-        .hero-card { display: none; }
-      }
-      @media (max-width: 640px) {
-        .seo-wrap { padding: 0 16px 44px; }
-        .seo-top { flex-wrap: wrap; padding: 14px 0; gap: 6px 16px; }
-        .seo-nav { gap: 0 14px; font-size: 12px; }
-        .lede { font-size: 16px; }
-        .actions { gap: 10px; }
-        .cta, .ghost { width: 100%; justify-content: center; }
-        .seo-section { margin-top: 28px; padding-top: 28px; }
-        .seo-section p, .steps { font-size: 15px; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .seo-home { scroll-behavior: auto; }
-        .t-cursor { animation: none; }
-        .cta:active { transform: none; }
-      }
-    </style>
+    <link rel="stylesheet" href="/src/landing.css" />
   </head>
   <body>
-    <!-- Static homepage / landing content (visible without JavaScript; hidden once the player enters the game). -->
-    <div id="seo-home" class="seo-home">
-      <div class="seo-wrap" id="top">
-        <noscript><p class="noscript">JavaScript and WebAssembly are required to play. Please enable JavaScript in your browser.</p></noscript>
-        <header class="seo-top">
-          <a class="brand" href="/" aria-label="STS2Text home">STS2<span>Text</span></a>
-          <nav class="seo-nav" aria-label="Homepage sections">
-            <a href="#about">About</a>
-            <a href="#how-to-play">How to play</a>
-            <a href="#features">Features</a>
-            <a href="#faq">FAQ</a>
-            <a href="/?lang=zh" hreflang="zh-CN" lang="zh-CN">中文</a>
-          </nav>
-        </header>
+    <div class="seo-wrap" id="top">
+      <noscript><p class="noscript">JavaScript and WebAssembly are required to play. Please enable JavaScript in your browser.</p></noscript>
+      <header class="seo-top">
+        <a class="brand" href="/" aria-label="STS2Text home">STS2<span>Text</span></a>
+        <nav class="seo-nav" aria-label="Main navigation">
+          <a href="#about">About</a>
+          <a href="#how-to-play">How to play</a>
+          <a href="#features">Features</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <div class="nav-actions" role="group" aria-label="GitHub and language">
+            <a class="nav-gh" href="https://github.com/TheMightyRobin/sts2text" target="_blank" rel="noopener noreferrer" aria-label="View the STS2Text source code on GitHub">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+              GitHub
+            </a>
+            <a class="nav-lang" href="/zh" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文页面">中文</a>
+        </div>
+      </header>
 
-        <main>
-          <section class="seo-hero" aria-labelledby="hero-title">
-            <div class="hero-copy">
-              <p class="eyebrow">Unofficial fan-made project · Not affiliated with Mega Crit</p>
-              <h1 id="hero-title">Slay the Spire 2 Text Game: Play the Text Edition in Your Browser</h1>
-              <p class="lede">STS2Text is a free, terminal-style Slay the Spire 2 browser game you can play instantly online — no download, no account. It runs a real, open-source spire-mentor rules engine compiled to WebAssembly, so cards, relics, potions, events, merchants and map routing follow genuine game rules.</p>
-              <div class="actions">
-                <button id="enter-game" class="cta" type="button">Play the Text Edition</button>
-                <a class="ghost" href="#how-to-play">How to play &amp; controls</a>
-              </div>
-              <ul class="chips" aria-label="Quick facts">
-                <li>Free to play</li>
-                <li>Runs in your browser</li>
-                <li>Desktop &amp; mobile</li>
-                <li>English / 中文</li>
-              </ul>
-              <p class="disclaimer">This is an unofficial, independent fan project. Slay the Spire is a trademark of Mega Crit, LLC. No original art, audio or other assets are used.</p>
+      <main>
+        <section class="seo-hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow">Unofficial fan-made project · Not affiliated with Mega Crit</p>
+            <h1 id="hero-title">Slay the Spire 2 Text Game: Play the Text Edition in Your Browser</h1>
+            <p class="lede">STS2Text is a free, terminal-style Slay the Spire 2 browser game you can play instantly online — no download, no account. It runs a real, open-source spire-mentor rules engine compiled to WebAssembly, so cards, relics, potions, events, merchants and map routing follow genuine game rules.</p>
+            <div class="actions">
+              <a class="cta" href="/play?lang=en">Play the Text Edition</a>
+              <a class="ghost" href="#how-to-play">How to play &amp; controls</a>
             </div>
-            <div class="hero-card" aria-hidden="true">
-              <div class="hero-card-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="hero-card-title">sts2text — terminal</span></div>
-              <pre class="hero-pre"><span class="t-gold">$</span> sts2text
+            <ul class="chips" aria-label="Quick facts">
+              <li>Free to play</li>
+              <li>Runs in your browser</li>
+              <li>Desktop &amp; mobile</li>
+              <li>English / 中文</li>
+            </ul>
+            <p class="disclaimer">This is an unofficial, independent fan project. Slay the Spire is a trademark of Mega Crit, LLC. No original art, audio or other assets are used.</p>
+          </div>
+          <div class="hero-card" aria-hidden="true">
+            <div class="hero-card-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="hero-card-title">sts2text — terminal</span></div>
+            <pre class="hero-pre"><span class="t-gold">$</span> sts2text
 <span class="t-dim">Loading spire-mentor engine (WASM)...</span>
 
 <span class="t-ink">NEW RUN</span>  <span class="t-dim">Ironclad · Ascension 0</span>
@@ -320,52 +219,52 @@
 <span class="t-purple">Enemy intent:</span> <span class="t-red">Attack 11</span>
 
 <span class="t-gold">&gt;</span> <span class="t-cursor">_</span></pre>
-            </div>
-          </section>
+          </div>
+        </section>
 
-          <figure class="shot">
-            <img src="/screenshot-combat.webp" width="1200" height="720" loading="lazy" decoding="async" alt="Screenshot of the Slay the Spire 2 Text Edition in a browser: a terminal-style combat screen showing the player's card hand, energy, HP, relics and enemy intent." />
-            <figcaption>A real combat screen from the Slay the Spire 2 Text Edition: card hand, enemy intent, HP, energy, relics and potions rendered in a terminal interface.</figcaption>
-          </figure>
+        <figure class="shot">
+          <img src="/screenshot-combat.webp" width="1200" height="720" loading="lazy" decoding="async" alt="Screenshot of the Slay the Spire 2 Text Edition in a browser: a terminal-style combat screen showing the player's card hand, energy, HP, relics and enemy intent." />
+          <figcaption>A real combat screen from the Slay the Spire 2 Text Edition: card hand, enemy intent, HP, energy, relics and potions rendered in a terminal interface.</figcaption>
+        </figure>
 
-          <section class="seo-section" id="about" aria-labelledby="about-title">
-            <h2 id="about-title">What is the Slay the Spire 2 Text Edition?</h2>
-            <p>Slay the Spire 2 Text Edition (STS2Text) reimagines the roguelike deck-building formula as a character-grid terminal game that runs in your browser. Every screen — map nodes, combat hands, card rewards, events, rest sites, merchants and relic lists — is drawn in monospace text and controlled with keyboard commands, mouse clicks or touch input.</p>
-            <p>Under the hood, the open-source <a href="https://github.com/tfriedel/spire-mentor" rel="noopener noreferrer">spire-mentor</a> Rust rules engine is compiled to WebAssembly and runs entirely on your device. There is no backend server, no account system and no AI opponent. Each run is procedurally generated from a seed, and you can choose among five characters — Ironclad, Silent, Defect, Regent and Necrobinder — across Ascension levels 0–20. The interface and game text are available in Simplified Chinese and English.</p>
-            <p>STS2Text is an unofficial, independent fan project. It is not affiliated with, sponsored by or endorsed by Mega Crit, and it is not the official Slay the Spire 2 game. Only text rules and content from the open-source engine are used; original art, music, sound effects and voice acting are not included.</p>
-          </section>
+        <section class="seo-section" id="about" aria-labelledby="about-title">
+          <h2 id="about-title">What is the Slay the Spire 2 Text Edition?</h2>
+          <p>Slay the Spire 2 Text Edition (STS2Text) reimagines the roguelike deck-building formula as a character-grid terminal game that runs in your browser. Every screen — map nodes, combat hands, card rewards, events, rest sites, merchants and relic lists — is drawn in monospace text and controlled with keyboard commands, mouse clicks or touch input.</p>
+          <p>Under the hood, the open-source <a href="https://github.com/tfriedel/spire-mentor" rel="noopener noreferrer">spire-mentor</a> Rust rules engine is compiled to WebAssembly and runs entirely on your device. There is no backend server, no account system and no AI opponent. Each run is procedurally generated from a seed, and you can choose among five characters — Ironclad, Silent, Defect, Regent and Necrobinder — across Ascension levels 0–20. The interface and game text are available in Simplified Chinese and English.</p>
+          <p>STS2Text is an unofficial, independent fan project. It is not affiliated with, sponsored by or endorsed by Mega Crit, and it is not the official Slay the Spire 2 game. Only text rules and content from the open-source engine are used; original art, music, sound effects and voice acting are not included.</p>
+        </section>
 
-          <section class="seo-section" id="how-to-play" aria-labelledby="how-title">
-            <h2 id="how-title">How to play this Slay the Spire 2 browser game</h2>
-            <p>No installation is needed. Choose <strong>Play the Text Edition</strong> above and the game opens in the same tab. On the new-run screen, pick a character (1–5), optionally change the seed and Ascension level (0–20), then press Enter or type <code>start</code>.</p>
-            <ol class="steps">
-              <li><strong>Combat:</strong> type a card's number to play it, then pick an enemy when a target is required. Type <code>end</code> to end the turn, or <code>use 1</code> (or click a potion name) to drink a potion.</li>
-              <li><strong>Mouse:</strong> click cards, enemies, numbered options, map nodes, shop items and the room bar buttons: Map, Deck, Relics, Log, Help and Home.</li>
-              <li><strong>Mobile:</strong> on portrait phones the interface switches to a touch layout with a bottom toolbar, tap-to-select cards and swipe paging.</li>
-              <li><strong>Anytime commands:</strong> <code>map</code> (m) opens a read-only map overlay, <code>deck</code> (d), <code>relics</code> (r), <code>log</code>, <code>help</code>, <code>home</code>, <code>lang zh|en</code> and <code>new</code>.</li>
-              <li><strong>Long lists:</strong> card rewards, card selection and the deck overlay use <code>n</code> / <code>p</code>, PageUp / PageDown, arrow keys, the mouse wheel or swipe to flip pages.</li>
-            </ol>
-            <h3>Automatic saving and turn-start save &amp; load</h3>
-            <p>Your run is saved automatically to your browser's localStorage after every action. Reload the page or return to the home screen to continue the previous run or start a new one. During combat, the game stores a snapshot at the start of each player turn: leaving for the home screen and choosing Continue restores the start of that turn so you can replay your cards (the same idea as Save &amp; Quit). Saves are local to the current browser and device; clearing site data removes them.</p>
-            <p>Interface language follows the game language. Open the game directly in your preferred language: <a href="/?lang=en">play with the English interface</a> or <a href="/?lang=zh" lang="zh-CN">用中文界面游玩</a>.</p>
-          </section>
+        <section class="seo-section" id="how-to-play" aria-labelledby="how-title">
+          <h2 id="how-title">How to play this Slay the Spire 2 browser game</h2>
+          <p>No installation is needed. Choose <a href="/play?lang=en">Play the Text Edition</a> and the game opens in the same tab. On the new-run screen, pick a character (1–5), optionally change the seed and Ascension level (0–20), then press Enter or type <code>start</code>.</p>
+          <ol class="steps">
+            <li><strong>Combat:</strong> type a card's number to play it, then pick an enemy when a target is required. Type <code>end</code> to end the turn, or <code>use 1</code> (or click a potion name) to drink a potion.</li>
+            <li><strong>Mouse:</strong> click cards, enemies, numbered options, map nodes, shop items and the room bar buttons: Map, Deck, Relics, Log, Help and Home.</li>
+            <li><strong>Mobile:</strong> on portrait phones the interface switches to a touch layout with a bottom toolbar, tap-to-select cards and swipe paging.</li>
+            <li><strong>Anytime commands:</strong> <code>map</code> (m) opens a read-only map overlay, <code>deck</code> (d), <code>relics</code> (r), <code>log</code>, <code>help</code>, <code>home</code>, <code>lang zh|en</code> and <code>new</code>.</li>
+            <li><strong>Long lists:</strong> card rewards, card selection and the deck overlay use <code>n</code> / <code>p</code>, PageUp / PageDown, arrow keys, the mouse wheel or swipe to flip pages.</li>
+          </ol>
+          <h3>Automatic saving and turn-start save &amp; load</h3>
+          <p>Your run is saved automatically to your browser's localStorage after every action. Reload the page or return to the home screen to continue the previous run or start a new one. During combat, the game stores a snapshot at the start of each player turn: leaving for the home screen and choosing Continue restores the start of that turn so you can replay your cards (the same idea as Save &amp; Quit). Saves are local to the current browser and device; clearing site data removes them.</p>
+          <p>Interface language follows the game language. Start in your preferred language: <a href="/play?lang=en">play with the English interface</a> or <a href="/play?lang=zh" lang="zh-CN">用中文界面游玩</a>.</p>
+        </section>
 
-          <section class="seo-section" id="features" aria-labelledby="features-title">
-            <h2 id="features-title">Features of this Slay the Spire 2 text game</h2>
-            <ul class="feature-grid">
-              <li><strong>Real rules engine</strong><span>Open-source spire-mentor (MIT) compiled to WebAssembly; cards, relics, potions, events, shops, rest sites and map branches run locally with zero backend.</span></li>
-              <li><strong>Five characters, seeded runs</strong><span>Ironclad, Silent, Defect, Regent and Necrobinder, with custom seeds and Ascension levels 0–20.</span></li>
-              <li><strong>Full run loop</strong><span>Branching act maps, combat with enemy intents, card rewards, card upgrades and removals, merchants, treasure chests, rest sites and events.</span></li>
-              <li><strong>Live card previews</strong><span>Card details show live damage and block previews, and card enchantments (such as Glam) appear in the deck, rewards, shops and combat hand.</span></li>
-              <li><strong>Save and resume</strong><span>Automatic local save, a home screen with Continue and New Run, plus a turn-start snapshot that restores the beginning of the current combat turn.</span></li>
-              <li><strong>Readable terminal UI</strong><span>Dedicated overlays for the map, deck, relics, action log and help, with paginated card lists and a map that marks your current node.</span></li>
-              <li><strong>English and Chinese</strong><span>Switch the interface and game text between Simplified Chinese and English at any time.</span></li>
-              <li><strong>Play on desktop or phone</strong><span>Responsive desktop layout with mouse and keyboard controls, plus a portrait touch mode with a bottom toolbar and swipe paging.</span></li>
-            </ul>
-          </section>
+        <section class="seo-section" id="features" aria-labelledby="features-title">
+          <h2 id="features-title">Features of this Slay the Spire 2 text game</h2>
+          <ul class="feature-grid">
+            <li><strong>Real rules engine</strong><span>Open-source spire-mentor (MIT) compiled to WebAssembly; cards, relics, potions, events, shops, rest sites and map branches run locally with zero backend.</span></li>
+            <li><strong>Five characters, seeded runs</strong><span>Ironclad, Silent, Defect, Regent and Necrobinder, with custom seeds and Ascension levels 0–20.</span></li>
+            <li><strong>Full run loop</strong><span>Branching act maps, combat with enemy intents, card rewards, card upgrades and removals, merchants, treasure chests, rest sites and events.</span></li>
+            <li><strong>Live card previews</strong><span>Card details show live damage and block previews, and card enchantments (such as Glam) appear in the deck, rewards, shops and combat hand.</span></li>
+            <li><strong>Save and resume</strong><span>Automatic local save, a home screen with Continue and New Run, plus a turn-start snapshot that restores the beginning of the current combat turn.</span></li>
+            <li><strong>Readable terminal UI</strong><span>Dedicated overlays for the map, deck, relics, action log and help, with paginated card lists and a map that marks your current node.</span></li>
+            <li><strong>English and Chinese</strong><span>Switch the interface and game text between Simplified Chinese and English at any time.</span></li>
+            <li><strong>Play on desktop or phone</strong><span>Responsive desktop layout with mouse and keyboard controls, plus a portrait touch mode with a bottom toolbar and swipe paging.</span></li>
+          </ul>
+        </section>
 
-          <section class="seo-section" id="faq" aria-labelledby="faq-title">
-            <h2 id="faq-title">Frequently asked questions</h2>
+        <section class="seo-section" id="faq" aria-labelledby="faq-title">
+          <h2 id="faq-title">Frequently asked questions</h2>
           <div class="faq-item">
             <h3>Is STS2Text an official Slay the Spire 2 game?</h3>
             <p>No. STS2Text is an unofficial, independent fan project. It is not affiliated with, sponsored by, or endorsed by Mega Crit, and Slay the Spire is a trademark of Mega Crit, LLC. The game uses text rules and content from the open-source spire-mentor engine; it does not include the original game's art, audio, or other assets.</p>
@@ -394,27 +293,13 @@
             <h3>Is this the full Slay the Spire 2 game?</h3>
             <p>No. It is a text-only demake built on the open-source spire-mentor engine. Battles, maps, rewards, shops, events, relics, and potions are playable through the terminal interface, but there are no graphics, animations, music, or voice acting, and the project is not a pixel-perfect copy of the official game.</p>
           </div>
-          </section>
+        </section>
+      </main>
 
-          <section class="seo-section lang-zh" id="zh" lang="zh-CN" aria-labelledby="zh-title">
-            <h2 id="zh-title">中文简介：杀戮尖塔 2 文字版</h2>
-            <p>STS2Text 是一个非官方、独立开发的同人网页项目，与 Mega Crit 无关，也不是官方游戏。它把《杀戮尖塔 2》的肉鸽卡牌玩法做成浏览器里的终端文字界面：地图、战斗手牌、敌人意图、卡牌奖励、事件、商店、篝火、遗物与药水都以等宽字符呈现。</p>
-            <p>游戏使用开源的 spire-mentor 规则引擎（Rust 编译为 WebAssembly），全部在本地浏览器运行，无后端、无账号、无需下载。支持铁甲战士、静默猎手、故障机器人、储君、亡灵契约师五名角色，可设置种子与进阶 0–20，支持中英文切换、键盘命令、鼠标点击与手机竖屏触控，并会自动在本地保存进度。战斗中的每个回合开始时都会记录快照，退回主页面再选择「继续之前的对局」，即可回到本回合开始重新出牌。</p>
-            <p>本项目不包含原版游戏的美术、音乐、音效等资源；游戏内文本与规则来自开源引擎。Slay the Spire 是 Mega Crit, LLC 的商标。</p>
-          </section>
-        </main>
-
-        <footer class="seo-footer">
-          <p>STS2Text is an unofficial fan project and is not affiliated with or endorsed by Mega Crit, LLC. Slay the Spire is a trademark of Mega Crit, LLC. Built on the open-source <a href="https://github.com/tfriedel/spire-mentor" rel="noopener noreferrer">spire-mentor</a> rules engine (MIT). Source code: <a href="https://github.com/TheMightyRobin/sts2text" rel="noopener noreferrer">TheMightyRobin/sts2text</a>.</p>
-          <p><a href="#top">Back to top</a> · <a href="/?lang=en">Play in English</a> · <a href="/?lang=zh" lang="zh-CN">用中文游玩</a></p>
-        </footer>
-      </div>
+      <footer class="seo-footer">
+        <p>STS2Text is an unofficial fan project and is not affiliated with or endorsed by Mega Crit, LLC. Slay the Spire is a trademark of Mega Crit, LLC. Built on the open-source <a href="https://github.com/tfriedel/spire-mentor" rel="noopener noreferrer">spire-mentor</a> rules engine (MIT). Source code: <a href="https://github.com/TheMightyRobin/sts2text" target="_blank" rel="noopener noreferrer">TheMightyRobin/sts2text</a>.</p>
+        <p><a href="#top">Back to top</a> · <a href="/play?lang=en">Play in English</a> · <a href="/zh" hreflang="zh-CN" lang="zh-CN">中文页面</a> · <a href="/play?lang=zh" hreflang="zh-CN" lang="zh-CN">用中文游玩</a></p>
+      </footer>
     </div>
-
-    <div id="app" inert aria-hidden="true">
-      <div id="terminal"></div>
-      <div id="touchbar" class="touchbar" aria-label="Touch controls"></div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
