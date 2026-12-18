@@ -21,6 +21,9 @@ npm test           # Node 冒烟测试：加载 wasm，跑通铁甲战士 涅奥
 
 支持语言：简体中文 / English（默认中文，可用 `?lang=en` 或界面内 `lang zh|en` 切换）。
 
+卡牌附魔（如华彩、锋利、灵巧等）会在牌组、卡牌奖励/选牌、商店与战斗手牌中以紫色 `✦附魔名` 标出，
+并在详情行显示效果说明（中英文，如 `✦ 华彩：这张牌每场战斗能够重放一次。`）。
+
 ## 部署到 Cloudflare
 
 本仓库使用 Cloudflare Workers 静态资源托管（纯静态，无 Worker 逻辑），`wrangler.jsonc` 已把

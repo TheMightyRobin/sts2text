@@ -128,6 +128,13 @@
       无头 Chrome（390×844 触屏模拟，47 列 14px）实测：触控手牌出牌/结束回合/记录浮层/牌组多行浮层/输入行聚焦打字
       提交/点外部收起键盘/中英切换/地图两页与按钮及滑动翻页/事件选项/选牌点卡；桌面 1200×850 复测触控栏隐藏、
       手型/箭头/I-beam 光标与鼠标点牌。`npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 通过。
+- [x] 5c 卡牌附魔提示：卡牌奖励/选牌、牌组浮层（宽窄屏）、战斗手牌（桌面单行 + 说明行 / 窄屏整段）、
+      商店与卡包中的附魔牌显示紫色 `✦附魔名` 标记及效果说明（中英文，如 `✦ 华彩：这张牌每场战斗能够重放一次。`
+      / `✦ Glam: This card has Replay once per combat.`）。
+      引擎补丁：`combat_view.rs` 手牌/牌堆复制 `enchantment`/`enchantment_amount`；`game.rs` 奖励牌用
+      `card_reward_option_enchantments` 盖章、`fill_combat_choice` 保留附魔；`emit/combat.rs` 战斗内选牌带附魔；
+      前端 `engine-text.ts` 内置附魔中英名称与描述表（`enchantmentName`/`enchantmentEffect`/`enchantmentNote`）。
+      无头 Chrome 实测（华彩三张奖励、牌组、战斗手牌，中/英、桌面/移动端）全部显示；重编 wasm 并压缩。
 - **完成标准**：桌面端可全鼠标通关一局（含目标选择、选牌分页、商店、浮层）；手机竖屏可正常游玩且行动记录可点击显隐；
   `npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全绿。
 

@@ -294,6 +294,163 @@ export function cardTitle(card: Record<string, any>): string {
   return card.upgraded ? `${name}+` : name;
 }
 
+/** Normalize an enchantment id/wire name (`GLAM`, `Glam`, `Royally Approved`, `SOULS_POWER`). */
+export function normalizeEnchantmentId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .replace(/\.(title|description)$/i, '')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toUpperCase();
+}
+
+const ENCHANTMENTS: Record<string, { name: [zh: string, en: string]; desc: [zh: string, en: string] }> = {
+  ADROIT: { name: ['伶俐', 'Adroit'], desc: ['获得{block}点格挡。', 'Gain {block} Block.'] },
+  CLONE: { name: ['克隆', 'Clone'], desc: ['这张牌能在休息处被复制。', 'This card can be duplicated at Rest Sites.'] },
+  CORRUPTED: { name: ['腐化', 'Corrupted'], desc: ['造成的伤害增加50%，但会失去2生命。', 'Deal 50% more damage, but lose 2 HP.'] },
+  DEPRECATED_ENCHANTMENT: {
+    name: ['弃用', 'Deprecated'],
+    desc: ['这个附魔已经从游戏中被移除。', 'This enchantment has been removed from the game.'],
+  },
+  GLAM: { name: ['华彩', 'Glam'], desc: ['这张牌每场战斗能够重放一次。', 'This card has Replay once per combat.'] },
+  GOOPY: {
+    name: ['黏糊', 'Goopy'],
+    desc: [
+      '这张牌获得消耗。当被打出时，这张牌的格挡值永久增加1点。',
+      "This card gains Exhaust. When played, permanently increase this card's Block by 1.",
+    ],
+  },
+  IMBUED: {
+    name: ['注能', 'Imbued'],
+    desc: ['这张牌在每场战斗开始时自动打出。', 'This card is played automatically at the start of each combat.'],
+  },
+  INKY: {
+    name: ['墨影', 'Inky'],
+    desc: ['这张牌造成{amount}层虚弱。', 'This card deals {damage} additional damage and applies {amount} Weak.'],
+  },
+  INSTINCT: { name: ['本能', 'Instinct'], desc: ['这张牌的攻击伤害翻倍。', "This card's attack damage is doubled."] },
+  MOCK_FREE_ENCHANTMENT: { name: ['临时免费附魔', 'Mock Free Enchantment'], desc: ['', ''] },
+  MOMENTUM: {
+    name: ['动量', 'Momentum'],
+    desc: [
+      '在本场战斗中，每次打出就增加这张牌的攻击伤害{amount}点。',
+      "Increase this card's attack damage by {amount} this combat when played.",
+    ],
+  },
+  NIMBLE: {
+    name: ['灵巧', 'Nimble'],
+    desc: ['这张牌获得的格挡值增加{amount}点。', 'Increases Block gained from this card by {amount}.'],
+  },
+  PERFECT_FIT: {
+    name: ['完美契合', 'Perfect Fit'],
+    desc: [
+      '每当这张牌要被洗入抽牌堆时，将其放在抽牌堆顶。',
+      'Whenever this would be shuffled into your Draw Pile, place it on the top instead.',
+    ],
+  },
+  ROYALLY_APPROVED: {
+    name: ['王室认证', 'Royally Approved'],
+    desc: ['这张牌拥有固有和保留。', 'This card has Innate and Retain.'],
+  },
+  SHARP: { name: ['锋利', 'Sharp'], desc: ['这张牌上的伤害值增加{amount}点。', 'Increases damage on this card by {amount}.'] },
+  SLITHER: {
+    name: ['蛇行', 'Slither'],
+    desc: [
+      '当你抽到这张牌时，使其耗能在0到3之间随机变化。',
+      'When you draw this card, randomize its cost from 0 to 3.',
+    ],
+  },
+  SLUMBERING_ESSENCE: {
+    name: ['沉眠精华', 'Slumbering Essence'],
+    desc: [
+      '回合结束时，如果这张牌在你的手牌中，则将其耗能降低1点，直到其被打出。',
+      'If this card is in your hand at the end of turn, reduce its cost by 1 until it is played.',
+    ],
+  },
+  SOULS_POWER: { name: ['灵魂之力', "Soul's Power"], desc: ['这张牌失去消耗。', 'This card loses Exhaust.'] },
+  SOWN: {
+    name: ['播种', 'Sown'],
+    desc: [
+      '你在每场战斗中第一次打出这张牌时，获得{energy}。',
+      'The first time you play this card each combat, gain {energy}.',
+    ],
+  },
+  SPIRAL: { name: ['涡旋', 'Spiral'], desc: ['这张牌获得重放1。', 'This card gains Replay 1.'] },
+  STEADY: { name: ['稳定', 'Steady'], desc: ['这张牌获得保留。', 'This card gains Retain.'] },
+  SWIFT: {
+    name: ['迅速', 'Swift'],
+    desc: ['你第一次打出这张牌时，抽{amount}张牌。', 'The first time you play this card, draw {amount} {cardWord}.'],
+  },
+  TEZCATARAS_EMBER: {
+    name: ['特兹卡塔拉的余烬', "Tezcatara's Ember"],
+    desc: [
+      '耗能为0，造成{damage}点额外伤害，且获得永恒。',
+      'Costs 0, deals {damage} additional damage, and gains Eternal.',
+    ],
+  },
+  VIGOROUS: {
+    name: ['活力', 'Vigorous'],
+    desc: [
+      '第一次打出这张牌时，造成{amount}点额外伤害。',
+      'The first time this card is played, it deals {amount} additional damage.',
+    ],
+  },
+};
+
+/** Localized enchantment name for a card (`华彩` / `Glam`), or ''. */
+export function enchantmentName(card: Record<string, any> | null | undefined, locale: Locale): string {
+  if (!card) return '';
+  const id = normalizeEnchantmentId(card.enchantment);
+  if (!id) return '';
+  if (locale !== 'en' && typeof card.enchantment_name === 'string' && card.enchantment_name.trim()) {
+    return card.enchantment_name.trim();
+  }
+  const entry = ENCHANTMENTS[id];
+  if (entry) return entry.name[locale === 'en' ? 1 : 0];
+  return prettyLocKey(id);
+}
+
+/** Localized, placeholder-resolved enchantment effect text for a card. */
+export function enchantmentEffect(card: Record<string, any> | null | undefined, locale: Locale): string {
+  if (!card) return '';
+  const id = normalizeEnchantmentId(card.enchantment);
+  const entry = id ? ENCHANTMENTS[id] : undefined;
+  if (!entry) return '';
+  const rawAmount = Number(card.enchantment_amount);
+  const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.floor(rawAmount) : 1;
+  const blockRaw = Number(card.block_preview ?? card.stats?.block);
+  const block = Number.isFinite(blockRaw) && blockRaw > 0 ? blockRaw : amount;
+  let damage = amount;
+  const dp = card.damage_preview;
+  if (dp && typeof dp === 'object') {
+    const vals = [...new Set(Object.values(dp as Record<string, unknown>).map(Number).filter(Number.isFinite))];
+    if (vals.length === 1) damage = vals[0]!;
+  } else if (Number.isFinite(Number(card.stats?.damage)) && Number(card.stats?.damage) > 0) {
+    damage = Number(card.stats.damage);
+  }
+  const en = locale === 'en';
+  let text = entry.desc[en ? 1 : 0];
+  if (!text) return '';
+  text = text
+    .replace(/\{energy\}/g, en ? `${amount} Energy` : `${amount}点能量`)
+    .replace(/\{cardWord\}/g, amount === 1 ? 'card' : 'cards')
+    .replace(/\{amount\}/g, String(amount))
+    .replace(/\{block\}/g, String(block))
+    .replace(/\{damage\}/g, String(damage))
+    .replace(/\{[^}]*\}/g, '');
+  return text.replace(/\s+/g, ' ').replace(/\s+([.,。，])/g, '$1').trim();
+}
+
+/** One-line enchantment note: `✦ 华彩：这张牌每场战斗能够重放一次。` (or ''). */
+export function enchantmentNote(card: Record<string, any> | null | undefined, locale: Locale): string {
+  const name = enchantmentName(card, locale);
+  if (!name) return '';
+  const eff = enchantmentEffect(card, locale);
+  if (!eff) return `✦ ${name}`;
+  return locale === 'en' ? `✦ ${name}: ${eff}` : `✦ ${name}：${eff}`;
+}
+
 const INTENT_NAMES: Record<string, [zh: string, en: string]> = {
   attack: ['攻击', 'Attack'],
   attackbuff: ['攻击并强化', 'Attack & Buff'],

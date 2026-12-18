@@ -13,6 +13,8 @@ import {
   cardTitle,
   cardTypeName,
   characterLabel,
+  enchantmentName,
+  enchantmentNote,
   intentText,
   mapTypeName,
   looksLikeLocKey,
@@ -351,6 +353,8 @@ function cardHeadSegs(
   segs.push({ text: cardTypeName(card, locale), st: { fg: C.dim } });
   const rar = rarityName(card, locale);
   if (rar) segs.push({ text: ` · ${rar}`, st: { fg: C.dim } });
+  const ench = enchantmentName(card, locale);
+  if (ench) segs.push({ text: ` ✦${ench}`, st: { fg: C.purple, bold: true } });
   if (opts.extra) segs.push({ text: `  ${opts.extra}`, st: opts.extraStyle ?? { fg: C.dim } });
   return segs;
 }
@@ -432,6 +436,8 @@ function cardOneLine(area: Area, card: any, locale: Locale, opts: { number?: num
 function cardDetail(area: Area, card: any, locale: Locale, opts: { number?: number | string; dim?: boolean; extra?: string; indent?: number } = {}): void {
   const indent = opts.indent ?? 3;
   area.segs(cardHeadSegs(card, locale, { number: opts.number, extra: opts.extra }), 0);
+  const enchNote = enchantmentNote(card, locale);
+  if (enchNote) area.wrap(enchNote, { fg: C.purple }, indent);
   if (card.upgrade_preview?.description) {
     area.wrap(`→ ${String(card.upgrade_preview.description).replace(/\n/g, ' / ')}`, { fg: C.green }, indent);
   }
@@ -575,6 +581,8 @@ function compactHandCardHeight(card: any, locale: Locale, w: number, number: num
   const indent = 3;
   const inner = Math.max(4, w - indent);
   let rows = segsRows(cardHeadSegs(card, locale, { number, extra }), w);
+  const note = enchantmentNote(card, locale);
+  if (note) rows += wrapText(note, inner).length;
   if (card.upgrade_preview?.description) {
     rows += wrapText(`→ ${String(card.upgrade_preview.description).replace(/\n/g, ' / ')}`, inner).length;
   }
@@ -660,6 +668,8 @@ function paintCombat(area: Area, view: EngineView, step: Step): void {
     const extra = combatCardExtra(c, s, locale);
     const y0 = area.row;
     cardOneLine(area, c, locale, { number: i + 1, numberColor: playable ? C.gold : C.muted, dim: !playable, extra });
+    const note = enchantmentNote(c, locale);
+    if (note) area.segs([{ text: note, st: { fg: C.purple } }], 3);
     // While choosing a target for the previous card, number keys pick enemies
     // instead, so hand cards are not clickable in that mode.
     if (!view.pending) area.hitRows(y0, area.row, { kind: 'command', cmd: String(i + 1) });
@@ -1188,6 +1198,8 @@ function cardDetailHeight(card: any, locale: Locale, w: number, number: number):
   const indent = 3;
   const inner = Math.max(4, w - indent);
   let rows = segsRows(cardHeadSegs(card, locale, { number }), w);
+  const note = enchantmentNote(card, locale);
+  if (note) rows += wrapText(note, inner).length;
   if (card.upgrade_preview?.description) {
     rows += wrapText(`→ ${String(card.upgrade_preview.description).replace(/\n/g, ' / ')}`, inner).length;
   }
@@ -1401,7 +1413,14 @@ function paintShop(area: Area, step: Step, locale: Locale): void {
       const c = detail.item;
       const extraTags = [`${cardTypeName(c, locale)}`, `${ui(locale, 'label.cost', { n: c.card_cost ?? c.cost ?? '?' })}`];
       if (c.on_sale) extraTags.push(ui(locale, 'label.sale'));
-      area.segs([{ text: `    ${cardGlyph(c.type)} ${extraTags.join(' · ')} — ${String(c.description ?? '').replace(/\n/g, ' ')}`, st: { fg: C.fg } }]);
+      const ench = enchantmentName(c, locale);
+      area.segs([
+        { text: `    ${cardGlyph(c.type)} ${extraTags.join(' · ')}`, st: { fg: C.fg } },
+        ...(ench ? [{ text: ` ✦${ench}`, st: { fg: C.purple, bold: true } }] : []),
+        { text: ` — ${String(c.description ?? '').replace(/\n/g, ' ')}`, st: { fg: C.fg } },
+      ]);
+      const note = enchantmentNote(c, locale);
+      if (note) area.segs([{ text: `    ${note}`, st: { fg: C.purple } }]);
     } else if (detail?.kind === 'relic') {
       area.segs([{ text: `    ✦ ${String(detail.item.description ?? '').replace(/\n/g, ' ')}`, st: { fg: C.purple } }]);
     } else if (detail?.kind === 'potion') {
@@ -1446,10 +1465,14 @@ function paintBundle(area: Area, step: Step, locale: Locale): void {
     ]);
     const cards: any[] = b.cards ?? [];
     for (const c of cards) {
+      const ench = enchantmentName(c, locale);
       area.segs([
         { text: `    ${cardGlyph(c.type)} ${cardTitle(c)} (${cardCost(c)}) `, st: { fg: C.fg } },
+        ...(ench ? [{ text: `✦${ench} `, st: { fg: C.purple, bold: true } }] : []),
         { text: String(c.description ?? '').replace(/\n/g, ' '), st: { fg: C.dim } },
       ]);
+      const note = enchantmentNote(c, locale);
+      if (note) area.segs([{ text: `      ${note}`, st: { fg: C.purple } }]);
     }
     const y1 = area.row;
     area.hitRows(y0, y1, { kind: 'command', cmd: String(i + 1) });
@@ -1623,6 +1646,8 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
       segs.push({ text: ' — ', st: { fg: C.muted } });
       segs.push({ text: String(c.description ?? '').replace(/\n/g, ' '), st: { fg: C.fg } });
       lines.push({ segs });
+      const note = enchantmentNote(c, locale);
+      if (note) lines.push({ segs: [{ text: `    ${note}`, st: { fg: C.purple } }] });
     }
     const pageH = Math.max(1, h - 1);
     const pages = Math.max(1, Math.ceil(lines.length / pageH));
