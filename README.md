@@ -33,7 +33,7 @@ The game runs entirely in the browser, with keyboard and mouse support on deskto
 - **Cards, relics and potions.** Collect card rewards and relics, upgrade, remove, transform or enchant cards throughout the run, and use potions during combat.
 - **Seeds and Ascension.** Choose a custom seed and play from Ascension 0 to 20.
 - **Save and resume.** Your run is saved automatically in the browser. Continue from the home screen after refreshing or closing the tab.
-- **English and Simplified Chinese.** Switch languages at any time with the `lang` command.
+- **English and Simplified Chinese.** Switch languages at any time with the `lang` command. A few newer cards may fall back to English in Chinese mode.
 - **Desktop and mobile.** Play with the keyboard or mouse on desktop, or use the portrait touch layout on a phone. Long card lists and maps are paginated.
 
 ## How to Play
@@ -46,7 +46,7 @@ Open the [online demo](https://sts2text.aitoolmars.com/). If a saved run is foun
 - **Deck, relics and log.** Use `deck` (`d`), `relics` (`r`) and `log` to open the corresponding panels; `home` returns to the home screen.
 - **Paging.** Use `n` / `p`, `PageUp` / `PageDown`, the arrow keys, the mouse wheel, or swipe vertically on touch screens.
 - **Saving.** Progress is saved automatically after every action. If you return to Home during combat and continue, the fight restarts at the beginning of the current turn so you can replay it; outside combat it resumes where you left off. Starting a new run overwrites the saved run, and game over clears it.
-- **Mobile.** On a phone, the bottom toolbar holds the main actions (`End Turn`, `Skip`, `Cancel`, `Map`, `Deck`, `Relics`, `Log`, `Help`, `Home`, `中/EN` and `Type`). Tap `Type` (or the input line) to bring up the keyboard.
+- **Mobile.** On a phone, the bottom toolbar shows the current context action (`End Turn`, `Skip`, `Cancel` and so on) alongside `Map`, `Deck`, `Relics`, `Log`, `Help`, `Home`, `中/EN` and `Type`. Tap `Type` (or the input line) to bring up the keyboard.
 
 Type `help` (or `?`) at any time to see the full command list.
 
