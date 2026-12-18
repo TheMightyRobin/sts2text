@@ -891,18 +891,25 @@ function paintMapHorizontal(
   // and branching routes merge into proper box-drawing junctions. Straight
   // hops stay a single horizontal line; upward/downward hops turn at a lane
   // column in the gap between the two floor columns.
+  //
+  // Hot (selectable next node) and cold routes are tracked separately. When
+  // both share a cell, only the hot arms are drawn so a cold route passing
+  // through the lane cannot look like an extra branch off the current node;
+  // a one-cell gap is cut into the cold continuation beside it so the two
+  // paths visibly stay separate.
   const N = 1, E = 2, S = 4, W = 8;
-  const marks = new Map<string, { dirs: number; hot: boolean }>();
+  const marks = new Map<string, { dirs: number; hotDirs: number; coldDirs: number }>();
   const addDir = (x: number, y: number, bits: number, hot: boolean): void => {
     if (x < area.x || x >= maxX) return;
     const key = `${x},${y}`;
     let mk = marks.get(key);
     if (!mk) {
-      mk = { dirs: 0, hot: false };
+      mk = { dirs: 0, hotDirs: 0, coldDirs: 0 };
       marks.set(key, mk);
     }
     mk.dirs |= bits;
-    if (hot) mk.hot = true;
+    if (hot) mk.hotDirs |= bits;
+    else mk.coldDirs |= bits;
   };
   const rowToIndex = new Map<number, number>();
   flat.forEach((fl, fi) => rowToIndex.set(fl.row, fi));
@@ -971,11 +978,35 @@ function paintMapHorizontal(
     if (e && n) return '└';
     return '┘';
   };
+  // Where a hot arm meets a cold route at a junction, open a one-cell gap
+  // in the cold line immediately next to the hot cell (left/right only, so
+  // vertical routes keep their shape).
+  const blank = new Set<string>();
+  for (const [key, mk] of marks) {
+    if (!mk.hotDirs) continue;
+    const spill = mk.coldDirs & ~mk.hotDirs;
+    if (!(spill & (E | W))) continue;
+    const comma = key.indexOf(',');
+    const mx = Number(key.slice(0, comma));
+    const my = Number(key.slice(comma + 1));
+    for (const [bit, dx] of [[E, 1], [W, -1]] as const) {
+      if (!(spill & bit)) continue;
+      const nx = mx + dx;
+      if (nx < area.x || nx >= maxX) continue;
+      const nkey = `${nx},${my}`;
+      const nm = marks.get(nkey);
+      if (nm && !nm.hotDirs) blank.add(nkey);
+    }
+  }
   for (const [key, mk] of marks) {
     const comma = key.indexOf(',');
     const mx = Number(key.slice(0, comma));
     const my = Number(key.slice(comma + 1));
-    area.s.put(mx, my, boxChar(mk.dirs), mk.hot ? { fg: C.gold, bold: true } : { fg: C.muted }, maxX);
+    if (mk.hotDirs) {
+      area.s.put(mx, my, boxChar(mk.hotDirs), { fg: C.gold, bold: true }, maxX);
+    } else if (!blank.has(key)) {
+      area.s.put(mx, my, boxChar(mk.dirs), { fg: C.muted }, maxX);
+    }
   }
 
   // ---- nodes ----
