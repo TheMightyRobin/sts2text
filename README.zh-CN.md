@@ -1,8 +1,23 @@
+<div align="center">
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-# Slay the Spire 2 — Text Edition
+<img src="public/apple-touch-icon.png" width="88" height="88" alt="STS2Text 图标：深色方块上的终端提示符">
+
+<h1>Slay the Spire 2 — Text Edition</h1>
 
 一款受《杀戮尖塔 2》启发的终端风格浏览器卡牌游戏。构筑你的牌组，选择前进的路线，在浏览器中直接完成一整局高塔冒险——无需下载，也无需注册账号。
+
+[![Play Online](https://img.shields.io/badge/Play%20Online-sts2text.aitoolmars.com-D97706?style=flat&logo=googlechrome&logoColor=white)](https://sts2text.aitoolmars.com/)
+
+[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Rust / WebAssembly 引擎](https://img.shields.io/badge/Engine-Rust%20%2F%20WebAssembly-654FF0?style=flat&logo=rust&logoColor=white)](https://github.com/tfriedel/spire-mentor)
+[![xterm.js 终端界面](https://img.shields.io/badge/Terminal-xterm.js-2D2D2D?style=flat)](https://xtermjs.org/)
+[![非官方同人项目](https://img.shields.io/badge/Project-Unofficial%20fan--made-6B7280?style=flat)](#免责声明)
+
+[功能特色](#功能特色) · [游戏截图](#游戏截图) · [玩法说明](#玩法说明) · [致谢](#致谢)
+
+</div>
 
 ## 在线游玩
 

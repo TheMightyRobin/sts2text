@@ -1,8 +1,23 @@
+<div align="center">
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-# Slay the Spire 2 — Text Edition
+<img src="public/apple-touch-icon.png" width="88" height="88" alt="STS2Text icon: a terminal prompt on a dark tile">
+
+<h1>Slay the Spire 2 — Text Edition</h1>
 
 A terminal-style browser deckbuilder inspired by Slay the Spire 2. Build a deck, choose your path up the Spire, and play a full run right in your browser — no download or account required.
+
+[![Play Online](https://img.shields.io/badge/Play%20Online-sts2text.aitoolmars.com-D97706?style=flat&logo=googlechrome&logoColor=white)](https://sts2text.aitoolmars.com/)
+
+[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Rust / WebAssembly engine](https://img.shields.io/badge/Engine-Rust%20%2F%20WebAssembly-654FF0?style=flat&logo=rust&logoColor=white)](https://github.com/tfriedel/spire-mentor)
+[![xterm.js terminal UI](https://img.shields.io/badge/Terminal-xterm.js-2D2D2D?style=flat)](https://xtermjs.org/)
+[![Unofficial fan-made project](https://img.shields.io/badge/Project-Unofficial%20fan--made-6B7280?style=flat)](#disclaimer)
+
+[Features](#features) · [Screenshots](#screenshots) · [How to Play](#how-to-play) · [Credits](#credits)
+
+</div>
 
 ## Online Demo
 
