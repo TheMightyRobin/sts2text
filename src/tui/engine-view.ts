@@ -1,7 +1,7 @@
 import type { Step } from '../engine/client';
 import type { Locale } from './engine-text';
 
-export type OverlayKind = 'help' | 'deck' | 'relics' | 'log';
+export type OverlayKind = 'help' | 'deck' | 'relics' | 'log' | 'map';
 
 /** One line in the action/history log (engine `label` or `details` entry). */
 export interface LogEntry {
@@ -17,6 +17,21 @@ export interface SetupState {
   character: string;
   seed: string;
   ascension: number;
+}
+
+/** Summary of the autosave shown on the home page (parsed from localStorage). */
+export interface SaveSummary {
+  character: string;
+  seed: string;
+  ascension: number;
+  floor: number;
+  act: number;
+  hp: number;
+  maxHp: number;
+  savedAt: string;
+  stepCount: number;
+  inCombat: boolean;
+  canResetTurn: boolean;
 }
 
 export interface OverlayState {
@@ -35,7 +50,7 @@ export type ClickAction =
   | { kind: 'cancel' };
 
 export interface EngineView {
-  phase: 'loading' | 'error' | 'setup' | 'run';
+  phase: 'loading' | 'error' | 'menu' | 'setup' | 'run';
   fatalError: string;
   locale: Locale;
   setup: SetupState;
@@ -50,6 +65,10 @@ export interface EngineView {
   notice: string;
   overlay: OverlayState | null;
   pending: EnginePending | null;
+  /** Autosave summary for the home page / setup screen. */
+  save: SaveSummary | null;
+  /** Full act map snapshot for the read-only map overlay (outside map_select). */
+  mapData: Record<string, unknown> | null;
   /** Page index / page count for paginated card lists (`card_select`, `card_reward`). */
   listPage: number;
   listPages: number;

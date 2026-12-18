@@ -6,7 +6,7 @@
 
 import type { Step } from '../engine/client';
 import { C, charWidth, Screen, displayWidth, truncate, wrapText, type Style } from './screen';
-import type { ClickAction, EngineState, EngineView } from './engine-view';
+import type { ClickAction, EngineState, EngineView, SaveSummary } from './engine-view';
 import {
   cardCost,
   cardGlyph,
@@ -295,12 +295,19 @@ function roomButtons(view: EngineView): { label: string; action: ClickAction; bo
   if (step.decision === 'game_over') {
     out.push({ label: ui(locale, 'btn.newRun'), action: { kind: 'command', cmd: 'new' } });
   }
-  const chip = (kind: 'deck' | 'relics' | 'log' | 'help', key: string) => ({
+  const chip = (kind: 'map' | 'deck' | 'relics' | 'log' | 'help', key: string) => ({
     label: ui(locale, key),
     action: { kind: 'toggleOverlay', overlay: kind } as ClickAction,
     bold: view.overlay?.kind === kind,
   });
-  out.push(chip('deck', 'bar.deck'), chip('relics', 'bar.relics'), chip('log', 'bar.log'), chip('help', 'bar.help'));
+  out.push(
+    chip('map', 'bar.map'),
+    chip('deck', 'bar.deck'),
+    chip('relics', 'bar.relics'),
+    chip('log', 'bar.log'),
+    chip('help', 'bar.help'),
+  );
+  out.push({ label: ui(locale, 'bar.home'), action: { kind: 'command', cmd: 'home' } });
   return out;
 }
 
@@ -312,15 +319,23 @@ function drawRoomBar(s: Screen, view: EngineView, title: string, rightEdge: numb
   const rightW = displayWidth(right);
   const floorX = compact ? Math.max(6, rightEdge - rightW) : Math.max(20, rightEdge - rightW);
   const buttons = compact ? [] : roomButtons(view);
-  const placed: { x: number; w: number; label: string; action: ClickAction; bold?: boolean }[] = [];
-  let cursor = floorX - 2;
-  for (let i = buttons.length - 1; i >= 0; i--) {
-    const b = buttons[i]!;
-    const w = displayWidth(b.label) + 2;
-    const x = cursor - w + 1;
-    if (x < 8) break;
-    placed.unshift({ x, w, ...b });
-    cursor = x - 2;
+  const place = (gap: number): { x: number; w: number; label: string; action: ClickAction; bold?: boolean }[] => {
+    const out: { x: number; w: number; label: string; action: ClickAction; bold?: boolean }[] = [];
+    let cursor = floorX - 2;
+    for (let i = buttons.length - 1; i >= 0; i--) {
+      const b = buttons[i]!;
+      const w = displayWidth(b.label) + 2;
+      const x = cursor - w + 1;
+      if (x < 8) break;
+      out.unshift({ x, w, ...b });
+      cursor = x - gap;
+    }
+    return out;
+  };
+  let placed = place(2);
+  if (placed.length < buttons.length) {
+    const tight = place(1);
+    if (tight.length > placed.length) placed = tight;
   }
   const limit = placed.length ? placed[0]!.x - 2 : floorX - 2;
   let x = s.put(1, y, '◆ ', { fg: C.gold, bold: true });
@@ -766,6 +781,12 @@ function mapNodeStyle(type: unknown): { glyph: string; color: string } {
 
 type MapFloor = { row: number; nodes: MapNodeLike[] };
 
+/** Page cursor shared by the map screen and the read-only map overlay. */
+interface MapPageState {
+  page: number;
+  pages: number;
+}
+
 function paintMapChoices(
   area: Area,
   choices: { col: number; row: number; label: string }[],
@@ -806,6 +827,7 @@ function paintMapHorizontal(
   curCoord: { col: number; row: number } | null,
   choices: { col: number; row: number; label: string }[],
   rowMap: Map<number, Map<number, MapNodeLike>>,
+  readonly: boolean,
 ): boolean {
   const floorCount = flat.length;
   if (floorCount === 0) return false;
@@ -950,8 +972,10 @@ function paintMapHorizontal(
   area.row += mapH + labelH;
   area.skip(1);
   for (const ln of legendLines) area.line(ln, { fg: C.dim });
-  area.skip(1);
-  paintMapChoices(area, choices, rowMap, locale);
+  if (!readonly) {
+    area.skip(1);
+    paintMapChoices(area, choices, rowMap, locale);
+  }
   return true;
 }
 
@@ -963,17 +987,27 @@ function paintMapHorizontal(
  * next nodes carry their option number; the current node is bracketed; visited
  * nodes are dimmed.
  */
-function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): void {
+function paintMap(
+  area: Area,
+  step: Step,
+  locale: Locale,
+  ps: MapPageState,
+  opts: { readonly?: boolean; fullMap?: any; drawFooter?: boolean } = {},
+): void {
   const s: EngineState = step.state ?? {};
-  const fm: any = s.full_map;
-  const options: any[] = (s.options ?? []).filter((o: any) => o.action === 'select_map_node');
-  const choices: { col: number; row: number; label: string }[] = options.length
-    ? options.map((o) => ({
-        col: Number(o.args?.col),
-        row: Number(o.args?.row),
-        label: String(o.label ?? '').trim(),
-      }))
-    : ((s.choices ?? []) as any[]).map((c) => ({ col: Number(c.col), row: Number(c.row), label: '' }));
+  const readonly = opts.readonly === true;
+  const drawFooter = opts.drawFooter !== false;
+  const fm: any = opts.fullMap ?? s.full_map;
+  const options: any[] = readonly ? [] : (s.options ?? []).filter((o: any) => o.action === 'select_map_node');
+  const choices: { col: number; row: number; label: string }[] = readonly
+    ? []
+    : options.length
+      ? options.map((o) => ({
+          col: Number(o.args?.col),
+          row: Number(o.args?.row),
+          label: String(o.label ?? '').trim(),
+        }))
+      : ((s.choices ?? []) as any[]).map((c) => ({ col: Number(c.col), row: Number(c.row), label: '' }));
 
   const rowMap = new Map<number, Map<number, MapNodeLike>>();
   const addNode = (raw: any): void => {
@@ -997,8 +1031,12 @@ function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): voi
 
   // Fallback when the engine supplied no graph: plain option list.
   if (rowMap.size === 0) {
-    view.listPage = 0;
-    view.listPages = 1;
+    ps.page = 0;
+    ps.pages = 1;
+    if (readonly) {
+      area.line(ui(locale, 'map.unavailable'), { fg: C.dim });
+      return;
+    }
     if (choices.length > 0) {
       for (let i = 0; i < choices.length; i++) {
         const c = choices[i];
@@ -1033,9 +1071,9 @@ function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): voi
   let maxCol = 0;
   for (const r of flat) for (const n of r.nodes) maxCol = Math.max(maxCol, n.col);
 
-  if (paintMapHorizontal(area, locale, flat, maxCol, choiceNo, curCoord, choices, rowMap)) {
-    view.listPage = 0;
-    view.listPages = 1;
+  if (paintMapHorizontal(area, locale, flat, maxCol, choiceNo, curCoord, choices, rowMap, readonly)) {
+    ps.page = 0;
+    ps.pages = 1;
     return;
   }
 
@@ -1047,7 +1085,7 @@ function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): voi
   const legendText = ui(locale, 'map.legend');
   const legendLines = wrapText(legendText, area.w).length;
   const compactGap = area.w < 64;
-  const choiceRows = Math.max(1, choices.length) * (compactGap ? 2 : 1);
+  const choiceRows = readonly ? 0 : Math.max(1, choices.length) * (compactGap ? 2 : 1);
   const rowHeight = 2; // node line + connector line + panel header
   const layoutPanels = (withPager: boolean): { maxRowsPerPanel: number; totalPanels: number; pages: number } => {
     const reserved = legendLines + choiceRows + 2 + (withPager ? 1 : 0); // blanks + order hint + pager
@@ -1060,11 +1098,11 @@ function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): voi
   // Narrow portrait screens fit one panel column: page the floor bands instead
   // of clipping the upper floors off the bottom of the screen.
   let lay = layoutPanels(false);
-  if (lay.pages > 1) lay = layoutPanels(true);
+  if (lay.pages > 1 && drawFooter) lay = layoutPanels(true);
   const { maxRowsPerPanel, totalPanels, pages } = lay;
-  const page = Math.min(Math.max(0, view.listPage), pages - 1);
-  view.listPage = page;
-  view.listPages = pages;
+  const page = Math.min(Math.max(0, ps.page), pages - 1);
+  ps.page = page;
+  ps.pages = pages;
   const firstPanel = page * maxPanelsByWidth;
   const lastPanel = Math.min(totalPanels, firstPanel + maxPanelsByWidth);
   const chunks: { rows: typeof flat; panelIdx: number }[] = [];
@@ -1154,9 +1192,11 @@ function paintMap(area: Area, step: Step, locale: Locale, view: EngineView): voi
   area.row = blockH;
   if (chunks.length > 1) area.line(ui(locale, 'map.orderHint'), { fg: C.dim });
   for (const ln of wrapText(legendText, area.w)) area.line(ln, { fg: C.dim });
-  area.skip(1);
-  paintMapChoices(area, choices, rowMap, locale);
-  if (pages > 1) {
+  if (!readonly) {
+    area.skip(1);
+    paintMapChoices(area, choices, rowMap, locale);
+  }
+  if (pages > 1 && drawFooter) {
     area.row = Math.max(area.row, area.h - 1);
     drawPagerFooter(
       area,
@@ -1504,9 +1544,13 @@ function paintMain(area: Area, view: EngineView, step: Step): void {
     case 'combat_play':
       paintCombat(area, view, step);
       break;
-    case 'map_select':
-      paintMap(area, step, locale, view);
+    case 'map_select': {
+      const ps: MapPageState = { page: view.listPage, pages: view.listPages };
+      paintMap(area, step, locale, ps);
+      view.listPage = ps.page;
+      view.listPages = ps.pages;
       break;
+    }
     case 'card_reward':
       paintCardReward(area, view, step, locale);
       break;
@@ -1680,6 +1724,32 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
     return;
   }
 
+  if (overlay.kind === 'map') {
+    titleOut.title = ui(locale, 'over.mapTitle');
+    const ps: MapPageState = { page: overlay.page, pages: 1 };
+    const mapArea = new Area(s, 2, y, s.cols - 4, Math.max(1, h - 1));
+    paintMap(mapArea, step, locale, ps, {
+      readonly: true,
+      fullMap: st.full_map ?? view.mapData ?? null,
+      drawFooter: false,
+    });
+    const total = Math.max(1, ps.pages);
+    const page = Math.min(Math.max(0, ps.page), total - 1);
+    overlay.page = page;
+    overlay.pages = total;
+    const footer = new Area(s, 2, y, s.cols - 4, h);
+    footer.row = h - 1;
+    drawPagerFooter(
+      footer,
+      locale,
+      ui(locale, 'over.page', { page: page + 1, pages: total }),
+      total > 1 ? { kind: 'page', delta: -1 } : undefined,
+      total > 1 ? { kind: 'page', delta: 1 } : undefined,
+      { kind: 'closeOverlay' },
+    );
+    return;
+  }
+
   // relics
   const relics: any[] = st.player?.relics ?? [];
   titleOut.title = ui(locale, 'over.relicsTitle', { n: relics.length });
@@ -1708,6 +1778,59 @@ function paintOverlay(s: Screen, view: EngineView, y: number, h: number, titleOu
 // ---------------------------------------------------------------------------
 // Setup / loading
 // ---------------------------------------------------------------------------
+
+function saveSummaryText(save: SaveSummary, locale: Locale): string {
+  const asc = save.ascension ? ` · A${save.ascension}` : '';
+  return ui(locale, 'save.summary', {
+    character: characterLabel(locale, save.character),
+    floor: save.floor,
+    hp: save.hp,
+    maxHp: save.maxHp,
+    seed: save.seed,
+    asc,
+  });
+}
+
+function paintMenu(area: Area, view: EngineView): void {
+  const locale = view.locale;
+  const save = view.save;
+  const compactGap = area.w < 64;
+  area.skip(1);
+  if (save) {
+    area.wrap(ui(locale, 'menu.welcome'), { fg: C.fg });
+    area.skip(1);
+    area.line(ui(locale, 'menu.saveTitle'), { fg: C.dim });
+    area.wrap(saveSummaryText(save, locale), { fg: C.gold, bold: true }, 2);
+    if (save.inCombat) {
+      area.wrap(ui(locale, save.canResetTurn ? 'menu.turnResetNote' : 'menu.inCombatNote'), { fg: C.purple }, 2);
+    }
+    area.skip(1);
+    const y1 = area.row;
+    area.segs([
+      { text: ' 1. ', st: { fg: C.gold, bold: true } },
+      { text: ui(locale, 'menu.continue'), st: { fg: C.white, bold: true } },
+    ]);
+    if (compactGap) area.skip(1);
+    area.hitRows(y1, area.row, { kind: 'command', cmd: 'continue' });
+    const y2 = area.row;
+    area.segs([
+      { text: ' 2. ', st: { fg: C.gold, bold: true } },
+      { text: ui(locale, 'menu.newRun'), st: { fg: C.white, bold: true } },
+    ]);
+    if (compactGap) area.skip(1);
+    area.hitRows(y2, area.row, { kind: 'command', cmd: 'new' });
+    area.skip(1);
+    area.wrap(ui(locale, 'menu.hint'), { fg: C.dim });
+  } else {
+    const y0 = area.row;
+    area.segs([
+      { text: ' 1. ', st: { fg: C.gold, bold: true } },
+      { text: ui(locale, 'menu.newRun'), st: { fg: C.white, bold: true } },
+    ]);
+    if (compactGap) area.skip(1);
+    area.hitRows(y0, area.row, { kind: 'command', cmd: 'new' });
+  }
+}
 
 function paintSetup(area: Area, view: EngineView): void {
   const locale = view.locale;
@@ -1748,6 +1871,13 @@ function paintSetup(area: Area, view: EngineView): void {
   area.line(ui(locale, 'setup.start'), { fg: C.green });
   area.hitRows(startY, area.row, { kind: 'command', cmd: 'start' });
   area.line(ui(locale, 'setup.hint'), { fg: C.dim });
+  if (view.save) {
+    area.skip(1);
+    area.wrap(ui(locale, 'setup.saveHint', { summary: saveSummaryText(view.save, locale) }), { fg: C.cyan });
+    const homeY = area.row;
+    area.line(ui(locale, 'setup.backHome'), { fg: C.gold });
+    area.hitRows(homeY, area.row, { kind: 'command', cmd: 'home' });
+  }
 }
 
 function paintRun(area: Area, view: EngineView, step: Step): void {
@@ -1866,6 +1996,9 @@ export function renderEngineFrame(view: EngineView, cols: number, rows: number):
     if (view.phase === 'setup') {
       s.box(0, y, s.cols, h, ui(view.locale, 'setup.title'), { fg: C.border }, { fg: C.gold, bold: true });
       paintSetup(new Area(s, 2, y + 1, s.cols - 4, h - 2), view);
+    } else if (view.phase === 'menu') {
+      s.box(0, y, s.cols, h, ui(view.locale, 'menu.title'), { fg: C.border }, { fg: C.gold, bold: true });
+      paintMenu(new Area(s, 2, y + 1, s.cols - 4, h - 2), view);
     } else if (view.phase === 'error') {
       s.box(0, y, s.cols, h, 'Error', { fg: C.border }, { fg: C.red, bold: true });
       new Area(s, 2, y + 1, s.cols - 4, h - 2).wrap(view.fatalError, { fg: C.red });

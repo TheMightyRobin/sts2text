@@ -135,6 +135,19 @@
       `card_reward_option_enchantments` 盖章、`fill_combat_choice` 保留附魔；`emit/combat.rs` 战斗内选牌带附魔；
       前端 `engine-text.ts` 内置附魔中英名称与描述表（`enchantmentName`/`enchantmentEffect`/`enchantmentNote`）。
       无头 Chrome 实测（华彩三张奖励、牌组、战斗手牌，中/英、桌面/移动端）全部显示；重编 wasm 并压缩。
+- [x] 5d 主页面 / 随时地图 / 回合读档：
+      房间栏新增 `[地图]`（任意界面只读查看当前幕地图，通过引擎 `GET /api/live/map` 获取 `full_map`，
+      标出当前位置与已访问节点，窄屏分页可翻页）与 `[主页]`；触控栏同步新增 `地图` / `主页` 并在 ≤440px 收窄内边距保证单行。
+      新增 `menu` 阶段主页面：启动/刷新/退回主页时若检测到存档，显示存档摘要（角色/楼层/生命/种子/进阶）并可选
+      `继续之前的对局` 或 `新开一局`；设置页在有存档时显示提示并可返回主页面。
+      战斗回合存档：`autosave()` 在 `combat_play` 回合开始时写入 `sts2text.turnsave`（key=`act|floor|round`），
+      并记录 `sts2text.autosave.meta`（是否在战斗中/回合 key）；战斗中退回主页或刷新后再继续会还原回合开始快照
+      （`restore_save` 重放动作线回到回合开始），非战斗则恢复最新存档；新开一局/游戏结束清除回合存档。
+      命令新增 `map`/`m`、`home`/`menu`，主页面 `1`/Enter/`continue`、`2`/`new`；帮助与 README 同步更新。
+      验证：无头 Chrome 实测（中文 1200×850 / 390×844 触屏、英文主页面）：房间栏 6 个按钮、战斗中地图浮层（只读+图例+页码+关闭）、
+      打出牌→主页→继续回到第 1 回合开始（手牌/能量还原）、结束回合到第 2 回合出牌→主页→继续回到第 2 回合开始、
+      刷新后进主页面继续同样重置回合、新开一局/设置页返回主页、移动端触控栏 9 按钮单行与地图 2 页翻页、89–114 列房间栏完整显示；
+      `npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 通过。
 - **完成标准**：桌面端可全鼠标通关一局（含目标选择、选牌分页、商店、浮层）；手机竖屏可正常游玩且行动记录可点击显隐；
   `npx tsc --noEmit`、`npm run build`、`node tools/engine-smoke.mjs` 全绿。
 

@@ -11,10 +11,33 @@ import {
   ui,
   type Locale,
 } from './engine-text';
-import type { ClickAction, EnginePending, EngineState, EngineView, OverlayKind, SetupState } from './engine-view';
+import type {
+  ClickAction,
+  EnginePending,
+  EngineState,
+  EngineView,
+  OverlayKind,
+  SaveSummary,
+  SetupState,
+} from './engine-view';
 
 const AUTOSAVE_KEY = 'sts2text.autosave';
+const AUTOSAVE_META_KEY = 'sts2text.autosave.meta';
+const TURN_SAVE_KEY = 'sts2text.turnsave';
 const LANG_KEY = 'sts2text.lang';
+
+/** Metadata stored alongside the autosave (not part of the engine save payload). */
+interface SaveMeta {
+  decision: string;
+  inCombat: boolean;
+  turnKey: string;
+}
+
+/** Snapshot taken at the start of each player combat turn (save & load reset). */
+interface TurnCheckpoint {
+  key: string;
+  save: unknown;
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -64,6 +87,8 @@ export class EngineApp {
   readonly view: EngineView;
   private engine: Sts2Engine | null = null;
   private busy = false;
+  /** Identity (`act|floor|round`) of the current player combat turn. */
+  private turnKey = '';
 
   constructor(private readonly onChange: () => void) {
     const setup: SetupState = { character: 'Ironclad', seed: randomSeed(), ascension: 0 };
@@ -81,6 +106,8 @@ export class EngineApp {
       notice: '',
       overlay: null,
       pending: null,
+      save: null,
+      mapData: null,
       listPage: 0,
       listPages: 1,
       log: [],
@@ -98,14 +125,10 @@ export class EngineApp {
     try {
       const engine = await Sts2Engine.load(locale);
       this.engine = engine;
-      const restored = this.tryRestore(engine);
-      if (restored) {
-        this.view.phase = 'run';
-        this.view.step = restored;
-        this.updateNotice(restored);
-      } else {
-        this.view.phase = 'setup';
-      }
+      this.view.save = this.readSaveSummary();
+      // With an existing save, land on the home page so the player can pick
+      // continue vs. a fresh run; otherwise go straight to the new-run setup.
+      this.view.phase = this.view.save ? 'menu' : 'setup';
     } catch (e) {
       this.view.phase = 'error';
       this.view.fatalError = ui(locale, 'boot.failed', { msg: errText(e) });
@@ -113,29 +136,161 @@ export class EngineApp {
     this.onChange();
   }
 
-  private tryRestore(engine: Sts2Engine): Step | null {
-    const raw = storageGet(AUTOSAVE_KEY);
+  private readMeta(): SaveMeta | null {
+    const raw = storageGet(AUTOSAVE_META_KEY);
     if (!raw) return null;
     try {
-      const payload = JSON.parse(raw);
-      const step = engine.restoreSave(payload, nowIso());
-      if (!step || typeof step !== 'object' || !step.state) throw new Error('bad step');
-      return step;
+      const m = JSON.parse(raw);
+      if (!m || typeof m !== 'object') return null;
+      return {
+        decision: String(m.decision ?? ''),
+        inCombat: m.inCombat === true,
+        turnKey: String(m.turnKey ?? ''),
+      };
     } catch {
-      storageRemove(AUTOSAVE_KEY);
       return null;
     }
   }
 
+  private readTurnCheckpoint(): TurnCheckpoint | null {
+    const raw = storageGet(TURN_SAVE_KEY);
+    if (!raw) return null;
+    try {
+      const tc = JSON.parse(raw);
+      if (!tc || typeof tc !== 'object' || typeof tc.key !== 'string' || !tc.save) return null;
+      return { key: tc.key, save: tc.save };
+    } catch {
+      return null;
+    }
+  }
+
+  private clearSave(): void {
+    storageRemove(AUTOSAVE_KEY);
+    storageRemove(AUTOSAVE_META_KEY);
+    storageRemove(TURN_SAVE_KEY);
+  }
+
+  private readSaveSummary(): SaveSummary | null {
+    const raw = storageGet(AUTOSAVE_KEY);
+    if (!raw) return null;
+    try {
+      const p = JSON.parse(raw) as Record<string, any>;
+      if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('bad save');
+      const prog = p.progress && typeof p.progress === 'object' ? p.progress : {};
+      const meta = this.readMeta();
+      const tc = this.readTurnCheckpoint();
+      const inCombat = meta?.inCombat === true;
+      return {
+        character: String(p.character ?? ''),
+        seed: String(p.seed ?? ''),
+        ascension: Number(p.ascension ?? 0) || 0,
+        floor: Number(prog.floor ?? 0) || 0,
+        act: Number(prog.act ?? 0) || 0,
+        hp: Number(prog.hp ?? 0) || 0,
+        maxHp: Number(prog.max_hp ?? 0) || 0,
+        savedAt: String(p.saved_at ?? ''),
+        stepCount: Number(p.step_count ?? 0) || 0,
+        inCombat,
+        canResetTurn: inCombat && !!meta?.turnKey && !!tc && tc.key === meta.turnKey,
+      };
+    } catch {
+      this.clearSave();
+      return null;
+    }
+  }
+
+  private continueRun(): void {
+    if (!this.engine) return;
+    const v = this.view;
+    const raw = storageGet(AUTOSAVE_KEY);
+    if (!raw) {
+      this.clearSave();
+      v.save = null;
+      this.goSetup();
+      return;
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      this.clearSave();
+      v.save = null;
+      this.goSetup();
+      return;
+    }
+    const meta = this.readMeta();
+    let usedTurnSave = false;
+    if (meta?.inCombat) {
+      const tc = this.readTurnCheckpoint();
+      if (tc && tc.key === meta.turnKey) {
+        payload = tc.save;
+        usedTurnSave = true;
+      }
+    }
+    try {
+      const step = this.engine.restoreSave(payload, nowIso());
+      if (!step || typeof step !== 'object' || !step.state) throw new Error('bad step');
+      v.phase = 'run';
+      v.step = step;
+      v.pending = null;
+      v.overlay = null;
+      v.mapData = null;
+      v.listPage = 0;
+      v.listPages = 1;
+      v.log = [];
+      v.notice = '';
+      v.tone = 'info';
+      v.message = ui(v.locale, usedTurnSave ? 'msg.turnReset' : 'msg.restored');
+      this.turnKey = meta?.inCombat ? (meta.turnKey ?? '') : '';
+      this.updateNotice(step);
+      this.autosave();
+    } catch (e) {
+      this.clearSave();
+      v.save = null;
+      v.phase = 'setup';
+      v.step = null;
+      v.tone = 'error';
+      v.message = `✗ ${errText(e)}`;
+    }
+    this.onChange();
+  }
+
   private autosave(): void {
     if (!this.engine || !this.view.step) return;
-    if (this.view.step.decision === 'game_over') {
-      storageRemove(AUTOSAVE_KEY);
+    const step = this.view.step;
+    if (step.decision === 'game_over') {
+      this.clearSave();
+      this.view.save = null;
+      this.turnKey = '';
       return;
     }
     try {
       const payload = this.engine.buildSave('auto', nowIso());
       storageSet(AUTOSAVE_KEY, JSON.stringify(payload));
+      const s: EngineState = (step.state ?? {}) as EngineState;
+      const enemies: any[] = Array.isArray(s.enemies) ? s.enemies : [];
+      const inCombat = step.decision === 'combat_play' || (step.decision === 'card_select' && enemies.length > 0);
+      let turnKey = this.turnKey;
+      if (step.decision === 'combat_play' && typeof s.round === 'number' && s.round > 0) {
+        turnKey = `${s.act ?? ''}|${s.floor ?? ''}|${s.round}`;
+        this.turnKey = turnKey;
+      } else if (!inCombat) {
+        turnKey = '';
+        this.turnKey = '';
+      }
+      const meta: SaveMeta = { decision: step.decision, inCombat, turnKey };
+      storageSet(AUTOSAVE_META_KEY, JSON.stringify(meta));
+      if (!inCombat) {
+        storageRemove(TURN_SAVE_KEY);
+      } else if (step.decision === 'combat_play' && turnKey) {
+        // Keep the snapshot from the start of this turn; overwrite only when a
+        // new turn (or a new fight) begins.
+        const existing = this.readTurnCheckpoint();
+        if (!existing || existing.key !== turnKey) {
+          const tc: TurnCheckpoint = { key: turnKey, save: payload };
+          storageSet(TURN_SAVE_KEY, JSON.stringify(tc));
+        }
+      }
     } catch {
       /* ignore */
     }
@@ -266,11 +421,28 @@ export class EngineApp {
   }
 
   private toggleOverlay(kind: OverlayKind): void {
-    if (this.view.overlay?.kind === kind) this.view.overlay = null;
-    else this.view.overlay = { kind, page: 0 };
+    if (this.view.overlay?.kind === kind) {
+      this.view.overlay = null;
+    } else {
+      if (kind === 'map') this.view.mapData = this.fetchMapData();
+      this.view.overlay = { kind, page: 0 };
+    }
     this.view.message = '';
     this.view.tone = '';
     this.onChange();
+  }
+
+  private fetchMapData(): Record<string, unknown> | null {
+    const st: EngineState = (this.view.step?.state ?? {}) as EngineState;
+    try {
+      const reply = this.engine?.liveMap();
+      const fm = reply?.graphs?.[0]?.full_map;
+      if (fm && typeof fm === 'object') return fm;
+    } catch {
+      /* fall back to the map attached to the current step */
+    }
+    const fm = st.full_map;
+    return fm && typeof fm === 'object' ? fm : null;
   }
 
   // -------------------------------------------------------------------------
@@ -285,6 +457,17 @@ export class EngineApp {
     const parts = line.length ? line.split(/\s+/) : [];
     const cmd = (parts[0] ?? '').toLowerCase();
     const arg1 = parts[1] ?? '';
+
+    // Global commands
+    if (cmd === 'lang' || cmd === 'language' || cmd === 'l') {
+      const target: Locale = arg1
+        ? normalizeLocale(arg1)
+        : this.view.locale === 'zh'
+          ? 'en'
+          : 'zh';
+      await this.switchLanguage(target);
+      return;
+    }
 
     // Overlay navigation
     if (this.view.overlay) {
@@ -314,22 +497,27 @@ export class EngineApp {
         this.toggleOverlay('log');
         return;
       }
+      if (cmd === 'map' || cmd === 'm') {
+        this.toggleOverlay('map');
+        return;
+      }
+      if (cmd === 'home' || cmd === 'menu' || cmd === 'title') {
+        this.goHome();
+        return;
+      }
+      if (cmd === 'new' || cmd === 'restart') {
+        this.goSetup();
+        return;
+      }
       this.view.overlay = null;
       this.onChange();
       return;
     }
 
-    // Global commands
-    if (cmd === 'lang' || cmd === 'language' || cmd === 'l') {
-      const target: Locale = arg1
-        ? normalizeLocale(arg1)
-        : this.view.locale === 'zh'
-          ? 'en'
-          : 'zh';
-      await this.switchLanguage(target);
+    if (this.view.phase === 'menu') {
+      this.submitMenu(cmd);
       return;
     }
-
     if (this.view.phase === 'setup') {
       this.submitSetup(cmd, arg1, parts);
       return;
@@ -353,6 +541,14 @@ export class EngineApp {
     }
     if (cmd === 'log' || cmd === 'history') {
       this.toggleOverlay('log');
+      return;
+    }
+    if (cmd === 'map' || cmd === 'm') {
+      this.toggleOverlay('map');
+      return;
+    }
+    if (cmd === 'home' || cmd === 'menu' || cmd === 'title') {
+      this.goHome();
       return;
     }
 
@@ -420,24 +616,66 @@ export class EngineApp {
     }
   }
 
+  private submitMenu(cmd: string): void {
+    const v = this.view;
+    const locale = v.locale;
+    if (cmd === 'help' || cmd === '?' || cmd === 'h') {
+      this.setMessage(ui(locale, 'menu.hint'), 'info');
+      return;
+    }
+    if (cmd === '' || cmd === '1' || cmd === 'continue' || cmd === 'c' || cmd === 'resume' || cmd === 'start') {
+      if (v.save) {
+        this.continueRun();
+        return;
+      }
+      this.goSetup();
+      return;
+    }
+    if (cmd === '2' || cmd === 'new' || cmd === 'n' || cmd === 'restart') {
+      this.goSetup();
+      return;
+    }
+    this.setError(ui(locale, 'msg.unknownCommand', { cmd }));
+  }
+
+  private goHome(): void {
+    const v = this.view;
+    if (v.phase === 'run' && v.step) this.autosave();
+    v.save = this.readSaveSummary();
+    v.phase = v.save ? 'menu' : 'setup';
+    v.step = null;
+    v.pending = null;
+    v.overlay = null;
+    v.mapData = null;
+    v.listPage = 0;
+    v.listPages = 1;
+    v.message = '';
+    v.tone = '';
+    v.notice = '';
+    v.log = [];
+    this.turnKey = '';
+    this.onChange();
+  }
+
   private goSetup(): void {
-    const locale = this.view.locale;
+    this.view.save = this.readSaveSummary();
     this.view.phase = 'setup';
     this.view.step = null;
     this.view.pending = null;
     this.view.overlay = null;
+    this.view.mapData = null;
     this.view.listPage = 0;
     this.view.listPages = 1;
     this.view.message = '';
     this.view.tone = '';
     this.view.notice = '';
     this.view.log = [];
+    this.turnKey = '';
     this.view.setup = {
       character: this.view.setup.character,
       seed: randomSeed(),
       ascension: this.view.setup.ascension,
     };
-    void locale;
     this.onChange();
   }
 
@@ -450,6 +688,10 @@ export class EngineApp {
     };
     if (cmd === 'help' || cmd === '?' || cmd === 'h') {
       this.setMessage(ui(locale, 'setup.hint'), 'info');
+      return;
+    }
+    if (cmd === 'home' || cmd === 'menu' || cmd === 'title') {
+      this.goHome();
       return;
     }
     if (cmd === 'start' || cmd === 'begin' || cmd === 'go' || cmd === '') {
@@ -514,10 +756,14 @@ export class EngineApp {
       v.step = step;
       v.pending = null;
       v.overlay = null;
+      v.save = null;
       v.listPage = 0;
       v.listPages = 1;
       v.notice = '';
+      v.mapData = null;
       v.log = [];
+      this.turnKey = '';
+      storageRemove(TURN_SAVE_KEY);
       v.tone = 'success';
       v.message = ui(locale, 'setup.started', {
         character: characterLabel(locale, v.setup.character),
@@ -565,6 +811,7 @@ export class EngineApp {
       }
       v.pending = null;
       v.overlay = null;
+      v.mapData = null;
       v.listPage = 0;
       v.listPages = 1;
       v.tone = 'info';
@@ -574,6 +821,7 @@ export class EngineApp {
       this.setError(errText(e));
       return;
     }
+    if (this.view.phase === 'run' && this.view.step) this.autosave();
     this.busy = false;
     this.onChange();
   }

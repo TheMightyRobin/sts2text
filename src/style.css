@@ -83,7 +83,7 @@ body {
   flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 4px;
+  gap: 3px;
   padding: 5px 4px 4px;
   background: #141210;
   border-top: 1px solid #4d463b;
@@ -106,7 +106,7 @@ body.touch-ui .touchbar {
   border: 1px solid #4d463b;
   border-radius: 6px;
   min-height: 40px;
-  padding: 6px 8px;
+  padding: 6px 5px;
   flex: 1 1 auto;
   white-space: nowrap;
   cursor: pointer;
@@ -141,6 +141,17 @@ body.touch-ui .touchbar {
   padding: 6px 0;
   font-size: 18px;
   font-weight: 700;
+}
+
+@media (max-width: 440px) {
+  .touchbar {
+    gap: 2px;
+  }
+
+  .touchbar button {
+    font-size: 11px;
+    padding: 6px 3px;
+  }
 }
 
 ::selection {

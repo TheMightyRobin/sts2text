@@ -128,11 +128,15 @@ function barButtons(view: EngineView): BarBtn[] {
   const locale = view.locale;
   const step = view.step;
   const out: BarBtn[] = [];
-  if (view.phase !== 'setup' && !(view.phase === 'run' && step)) return out;
-
-  if (view.phase === 'setup') {
+  if (view.phase === 'menu') {
+    if (view.save) {
+      out.push({ id: 'continue', label: ui(locale, 'btn.continue'), action: { kind: 'command', cmd: 'continue' }, primary: true });
+    }
+    out.push({ id: 'new', label: ui(locale, 'btn.newRun'), action: { kind: 'command', cmd: 'new' }, primary: !view.save });
+  } else if (view.phase === 'setup') {
     out.push({ id: 'start', label: ui(locale, 'btn.start'), action: { kind: 'command', cmd: 'start' }, primary: true });
-  } else if (step) {
+    if (view.save) out.push({ id: 'home', label: ui(locale, 'bar.home'), action: { kind: 'command', cmd: 'home' } });
+  } else if (view.phase === 'run' && step) {
     const overlay = view.overlay;
     if (overlay) {
       if ((overlay.pages ?? 1) > 1) {
@@ -155,10 +159,14 @@ function barButtons(view: EngineView): BarBtn[] {
         out.push({ id: 'next', label: '›', action: { kind: 'page', delta: 1 }, icon: true });
       }
     }
+    out.push({ id: 'map', label: ui(locale, 'bar.map'), action: { kind: 'toggleOverlay', overlay: 'map' }, active: overlay?.kind === 'map' });
     out.push({ id: 'deck', label: ui(locale, 'bar.deck'), action: { kind: 'toggleOverlay', overlay: 'deck' }, active: overlay?.kind === 'deck' });
     out.push({ id: 'relics', label: ui(locale, 'bar.relics'), action: { kind: 'toggleOverlay', overlay: 'relics' }, active: overlay?.kind === 'relics' });
     out.push({ id: 'log', label: ui(locale, 'bar.log'), action: { kind: 'toggleOverlay', overlay: 'log' }, active: overlay?.kind === 'log' });
     out.push({ id: 'help', label: ui(locale, 'bar.help'), action: { kind: 'toggleOverlay', overlay: 'help' }, active: overlay?.kind === 'help' });
+    out.push({ id: 'home', label: ui(locale, 'bar.home'), action: { kind: 'command', cmd: 'home' } });
+  } else {
+    return out;
   }
   out.push({ id: 'lang', label: ui(locale, 'bar.lang'), action: { kind: 'command', cmd: 'lang' } });
   const ta = textareaEl();

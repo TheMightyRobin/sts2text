@@ -40,6 +40,18 @@ export interface ActionReply {
   details: string[];
 }
 
+/** `GET /api/live/map` response: the current act graph(s). */
+export interface LiveMapReply {
+  rows: unknown[];
+  graphs: {
+    idx: number;
+    act?: unknown;
+    act_name?: unknown;
+    floor?: unknown;
+    full_map?: Record<string, unknown>;
+  }[];
+}
+
 export interface StartOptions {
   character?: string;
   seed?: string;
@@ -105,6 +117,11 @@ export class Sts2Engine {
   /** Current live step. */
   state(): Step {
     return this.call<Step>('GET', '/api/live/state');
+  }
+
+  /** Full act map graph for the live run (available outside `map_select` too). */
+  liveMap(): LiveMapReply {
+    return this.call<LiveMapReply>('GET', '/api/live/map');
   }
 
   /** Apply an action to the live run. Engine-side rule rejections land in `error`. */
