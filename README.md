@@ -53,7 +53,7 @@ npx wrangler deploy
 桌面端也可用鼠标点击（与键盘命令等价；普通区域是箭头光标，悬停可点击区域变成手型，
 输入行显示文本光标，拖拽仍可选中文本）：
 
-- **战斗**：点手牌出牌；需要目标时点敌人，或点房间栏 `[取消]`；点 `[结束回合]` 结束回合。
+- **战斗**：点手牌出牌；需要目标时点敌人，或点房间栏 `[取消]`；点 `[结束回合]` 结束回合；点抽牌堆行里的药水名（`🧪 1.药水名`）使用对应药水（若该药水需要目标，再点敌人）。
 - **选牌 / 奖励**：点整张卡牌选择；分页时点底部分页条两侧的 `‹ 上一页` / `下一页 ›`；`[跳过]` 跳过。
 - **地图 / 事件 / 篝火 / 商店 / 卡包**：点带编号的选项、地图上的可选节点、商店商品或 `remove` / `leave`。
 - **房间栏按钮**：`[地图]` `[牌组]` `[遗物]` `[记录]` `[帮助]` 打开/切换对应浮层（`[地图]` 随时以只读方式查看当前幕地图并标出当前位置）；`[主页]` 退回主页面。点击浮层内任意位置或底部「关闭」收起。
@@ -69,6 +69,7 @@ npx wrangler deploy
   可读的多行卡牌分页展示。
 - 战斗手牌改为每张牌独占一段（标题 + 自动换行的完整描述，整段可点）；牌太多时自动分页，可点底部分页按钮、
   触控栏 `‹`/`›` 或上下滑动翻页。地图在竖屏按楼层分页显示，同样可点按钮或上下滑动翻页。
+- 药水行在窄屏单独占一行（`🧪 1.药水名 2.药水名`），每瓶药水都可点击使用。
 - 点击卡牌/选项不会弹出软键盘；只有点最底部输入行或触控栏 `输入` 才会聚焦输入框并唤起键盘，
   点任意其他区域会自动收起键盘。支持上下滑动翻页与 `touch-action`/安全区适配（`viewport-fit=cover`、
   `visualViewport` 动态高度）。
@@ -76,7 +77,7 @@ npx wrangler deploy
 | 场景 | 命令 |
 | --- | --- |
 | 设置 | 回车 / `start` 开始 · `1-5` 选角色 · `char <名字>` · `seed <文本>` · `asc <0-20>` |
-| 战斗 | 输入编号打出手牌 · 目标提示下输入敌人编号（`0` 取消）· `end` 结束回合 · `use N` 喝第 N 瓶药水 |
+| 战斗 | 输入编号打出手牌 · 目标提示下输入敌人编号（`0` 取消）· `end` 结束回合 · `use N`（或点击药水名）喝第 N 瓶药水 |
 | 地图 | 输入编号选择路径 |
 | 卡牌奖励 | 输入编号选牌 · `skip` 跳过 · `n` / `p` 翻页 |
 | 选牌（锻造/移除/变化等） | 输入编号选牌（跨页编号连续）· `n` / `p` 翻页 · `skip` 跳过（若允许） |
@@ -108,16 +109,13 @@ tools/engine-smoke.mjs  Node 端引擎冒烟测试
 index.html / vite.config.ts / tsconfig.json
 ```
 
-旧的自研 TypeScript 引擎、旧 i18n、旧测试与 M1 临时冒烟页已在里程碑 4 删除。
 
 ### 关于引擎
 
 - 规则与内容全部由 [`spire-mentor`](https://github.com/tfriedel/spire-mentor)（MIT）的 Rust crate
   `sts2-workbench` / `sts2-workbench-wasm` 提供；编译时关闭 `ppo`/`e2e`（零 AI），只打包纯规则引擎。
-- 引擎源码放在本地 `.ref/spire-mentor-main`（**gitignored，不入库**）；主项目只提交编译产物
-  `src/engine/pkg/sts2_workbench_wasm_bg.wasm.gz`（约 3.9MB，原始 wasm 约 13.4MB）及其 JS 胶水与类型。
 - 浏览器在主线程实例化 WASM（动作调用亚毫秒级），用 `DecompressionStream` 解压 `.gz`，无需后端或 Worker。
-- 本地对引擎做了少量补丁（位于 `.ref`，不入库）：把战斗 `stars`、实时卡牌数值 `stats` 字段写入视图、
+- 本地对引擎做了少量补丁：把战斗 `stars`、实时卡牌数值 `stats` 字段写入视图、
   实时伤害/格挡预览走 `card_damage_live`/`card_block_live`，并修正 `choose_branch` 的 else 分支以正确渲染中文卡面。
   重新编译需在 `.ref/spire-mentor-main/sts2-rs` 下执行
   `cargo build --profile wasm-release --target wasm32-unknown-unknown -p sts2-workbench-wasm --no-default-features`，

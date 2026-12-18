@@ -30,6 +30,8 @@ import {
 interface Seg {
   text: string;
   st?: Style;
+  /** When set, the cells covered by this segment become a click target. */
+  hit?: ClickAction;
 }
 
 function hpColor(hp: number, max: number): string {
@@ -84,17 +86,27 @@ class Area {
     let cy = this.y + this.row;
     if (cy >= this.y + this.h) return;
     let wrote = false;
+    // Hit region being collected for the current segment (split across wrapped lines).
+    let hit: { action: ClickAction; x0: number; y: number; x1: number } | null = null;
+    const flushHit = (): void => {
+      if (!hit) return;
+      this.s.addHit({ x: hit.x0, y: hit.y, w: Math.max(1, hit.x1 - hit.x0), h: 1, action: hit.action });
+      hit = null;
+    };
     const newline = (): void => {
+      flushHit();
       this.row += 1;
       cy = this.y + this.row;
       cx = this.x + indent;
     };
     for (const seg of segs) {
       const st = seg.st ?? {};
+      if (seg.hit) hit = { action: seg.hit, x0: cx, y: cy, x1: cx };
       for (const ch of seg.text) {
         if (ch === '\n') {
           newline();
           if (cy >= this.y + this.h) return;
+          if (seg.hit) hit = { action: seg.hit, x0: cx, y: cy, x1: cx };
           continue;
         }
         const cp = ch.codePointAt(0)!;
@@ -107,10 +119,13 @@ class Area {
         if (cx + cw > this.right) {
           newline();
           if (cy >= this.y + this.h) return;
+          if (seg.hit) hit = { action: seg.hit, x0: cx, y: cy, x1: cx };
         }
         cx = this.s.put(cx, cy, ch, st, this.right);
+        if (hit) hit.x1 = cx;
         wrote = true;
       }
+      flushHit();
     }
     if (wrote || segs.length === 0) this.row += 1;
   }
@@ -578,10 +593,32 @@ function paintBattleSide(area: Area, s: EngineState, locale: Locale, opts: { sho
       exhaust: s.exhaust_pile_count ?? 0,
     });
     const potions = (p.potions ?? []).filter(Boolean);
-    const potionText = potions.length
-      ? `  ·  🧪 ${potions.map((pt: any, i: number) => `${i + 1}.${pt.name}`).join(' ')}`
-      : '';
-    area.segs([{ text: piles, st: { fg: C.dim } }, { text: potionText, st: { fg: C.cyan } }]);
+    const potionSegs: Seg[] = [];
+    if (potions.length > 0) {
+      potionSegs.push({ text: '🧪 ', st: { fg: C.cyan } });
+      for (let i = 0; i < potions.length; i++) {
+        const pt: any = potions[i];
+        const name = String(pt?.name ?? pt?.display_name ?? pt?.id ?? '?');
+        if (i > 0) potionSegs.push({ text: '  ', st: { fg: C.dim } });
+        potionSegs.push({
+          text: `${i + 1}.${name}`,
+          st: { fg: C.cyan, bold: true, underline: !opts.targetMode },
+          hit: opts.targetMode ? undefined : { kind: 'command', cmd: `use ${i + 1}` },
+        });
+      }
+    }
+    if (area.w >= 64) {
+      const segs: Seg[] = [{ text: piles, st: { fg: C.dim } }];
+      if (potionSegs.length > 0) {
+        potionSegs.unshift({ text: '  ·  ', st: { fg: C.dim } });
+        segs.push(...potionSegs);
+      }
+      area.segs(segs);
+    } else {
+      // Narrow screens: give potions their own line so they stay readable/clickable.
+      area.line(piles, { fg: C.dim });
+      if (potionSegs.length > 0) area.segs(potionSegs);
+    }
   }
 }
 
